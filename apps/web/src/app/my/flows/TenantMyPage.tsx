@@ -11,6 +11,8 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import type { Announcement, Contract, Message, Thread } from "@roomlog/types";
 import { Bath, Bot, ChevronRight, CreditCard, FileText, ImagePlus, Megaphone, MessageCircle, Snowflake, X } from "lucide-react";
+import { TenantBadgeSync } from "@/components/TenantBadgeSync";
+import { TenantPushNotificationSetting } from "@/components/TenantPushNotificationSetting";
 import { getRealtimeSocket } from "@/lib/realtime-client";
 import {
   resolveTicketChatAttachmentUrl,
@@ -1710,8 +1712,13 @@ export default function TenantMyPage({
     >
       <section className="screen tenant-screen tenant-portal-screen" id="my-page" aria-labelledby="tenant-title">
       <h2 id="tenant-title" className="visually-hidden">세입자 마이페이지</h2>
+      <TenantBadgeSync />
 
       {tenantToast ? <p className="mypage-toast" role="status">{tenantToast}</p> : null}
+
+      <section className="tenant-push-notification-card" aria-label="공지 푸시 알림 설정">
+        <TenantPushNotificationSetting />
+      </section>
 
       <section className="tenant-announcement-card" aria-label="집주인 공지사항">
         {announcementState.status === "ready" ? (

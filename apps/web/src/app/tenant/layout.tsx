@@ -1,5 +1,5 @@
 import "./globals.css";
-import { TenantBadgeSync } from "./TenantBadgeSync";
+import { TenantBadgeSync } from "@/components/TenantBadgeSync";
 
 export default function TenantLayout({
   children

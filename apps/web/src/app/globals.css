@@ -9251,6 +9251,14 @@ p {
   box-shadow: 0 16px 38px color-mix(in srgb, var(--ink) 7%, transparent);
 }
 
+.tenant-push-notification-card {
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-card);
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+
 .tenant-announcement-card {
   position: relative;
   display: grid;

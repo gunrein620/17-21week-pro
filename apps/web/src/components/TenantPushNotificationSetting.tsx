@@ -7,12 +7,13 @@ import {
   currentPushSubscription,
   fetchWebPushConfig,
   subscribeToWebPush,
-  supportsWebPush
+  supportsWebPush,
+  UNREAD_ANNOUNCEMENT_CHANGED
 } from "@/lib/web-push-client";
 import {
   notificationSettingState,
   type NotificationSettingInput
-} from "./push-notification-state";
+} from "@/app/tenant/home/05/push-notification-state";
 
 const initial: NotificationSettingInput = {
   supported: true,
@@ -20,7 +21,7 @@ const initial: NotificationSettingInput = {
   subscribed: false
 };
 
-export function PushNotificationSetting() {
+export function TenantPushNotificationSetting() {
   const [status, setStatus] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -83,6 +84,7 @@ export function PushNotificationSetting() {
         permission: Notification.permission,
         subscribed: true
       });
+      window.dispatchEvent(new Event(UNREAD_ANNOUNCEMENT_CHANGED));
     } catch (caught) {
       setError(
         caught instanceof Error ? caught.message : "앱 푸시를 설정하지 못했습니다."
