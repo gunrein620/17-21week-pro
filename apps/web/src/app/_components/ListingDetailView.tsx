@@ -533,7 +533,6 @@ export function ListingDetailView({
       </div>
 
       <div className={has3DHero ? "detail-contact-bar has-3d" : "detail-contact-bar"} id="detail-contact">
-        <span className="contact-tooltip">로그인 없이 문의 가능 · 채팅으로 바로 연결</span>
         <button className="detail-contact-small" type="button" aria-label="전화문의" onClick={onStartChat}>
           <span aria-hidden="true"><Phone size={20} strokeWidth={2.5} /></span>
           <strong>전화</strong>
@@ -582,10 +581,7 @@ export function ListingDetailView({
             <strong>체험 (데모)</strong>
           </a>
         )}
-        <button className="detail-contact-primary" type="button" onClick={onStartChat}>
-          <strong>문자로 문의하기</strong>
-          <span>방문 가능 여부 바로 확인</span>
-        </button>
+        <button className="detail-contact-primary" type="button" onClick={onStartChat}>문자문의</button>
       </div>
 
       {has3DTour && isTourSheetOpen ? (

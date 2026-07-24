@@ -7,9 +7,9 @@ export default function TenantLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <>
+    <div className="tenant-legacy-surface">
       <TenantBadgeSync />
       {children}
-    </>
+    </div>
   );
 }

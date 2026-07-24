@@ -14,6 +14,8 @@ const roomRendererSource = readFileSync(
 );
 const listingTourSource = readFileSync(new URL("./src/app/_components/ListingTourRoom3D.tsx", import.meta.url), "utf8");
 const globalsCssSource = readFileSync(new URL("./src/app/globals.css", import.meta.url), "utf8");
+const tenantLegacyCssSource = readFileSync(new URL("./src/app/tenant/globals.css", import.meta.url), "utf8");
+const tenantLayoutSource = readFileSync(new URL("./src/app/tenant/layout.tsx", import.meta.url), "utf8");
 const mobileRoleMenuSource = readFileSync(new URL("./src/app/_components/MobileRoleMenu.tsx", import.meta.url), "utf8");
 const spaSource = [
   homeAppSource,
@@ -50,6 +52,30 @@ const pageSource = [
 test("통합 대시보드는 티켓 처리율을 민원 처리율로 표시한다", () => {
   assert.match(instrumentPanelSource, /label="민원 처리율"/);
   assert.doesNotMatch(instrumentPanelSource, /label="티켓 처리율"/);
+});
+
+test("legacy tenant routes cannot overwrite the shared app theme after navigation", () => {
+  assert.match(tenantLayoutSource, /className="tenant-legacy-surface"/);
+  assert.match(tenantLegacyCssSource, /^\.tenant-legacy-surface\s*\{/m);
+  assert.doesNotMatch(tenantLegacyCssSource, /^:root\s*\{/m);
+  assert.doesNotMatch(tenantLegacyCssSource, /^body\s*\{/m);
+});
+
+test("mobile listing contact action uses one unbroken 문자문의 label", () => {
+  assert.match(
+    listingDetailViewSource,
+    /<button className="detail-contact-primary"[^>]*>\s*문자문의\s*<\/button>/,
+  );
+  assert.doesNotMatch(listingDetailViewSource, /<span className="contact-tooltip"/);
+  assert.doesNotMatch(
+    listingDetailViewSource,
+    /detail-contact-primary[\s\S]*방문 가능 여부 바로 확인[\s\S]*<\/button>/,
+  );
+  assert.match(
+    globalsCssSource,
+    /\.detail-contact-bar\s*{[^}]*padding:\s*12px 14px max\(12px, env\(safe-area-inset-bottom\)\)/s,
+  );
+  assert.match(globalsCssSource, /\.detail-contact-primary\s*{[^}]*white-space:\s*nowrap/s);
 });
 
 test("tenant complaint modal persists, restores, and clears the authenticated room draft", () => {
@@ -1424,7 +1450,10 @@ test("opens a Dabang-like listing detail view from a listing card", () => {
   assert.match(listingDetailViewSource, /isTradeDirectListing/);
   assert.match(listingDetailViewSource, /이 매물은 3D 투어가 준비되어 있지 않습니다/);
   assert.match(listingDetailViewSource, /detail-contact-splat-empty/);
-  assert.match(cssSource, /\.detail-contact-bar\s*{[^}]*padding:\s*24px 14px 12px/s);
+  assert.match(
+    cssSource,
+    /\.detail-contact-bar\s*{[^}]*padding:\s*12px 14px max\(12px, env\(safe-area-inset-bottom\)\)/s,
+  );
   assert.match(cssSource, /\.detail-contact-small,\s*[\s\S]*?\.detail-contact-tour\s*{[^}]*min-height:\s*54px/s);
   assert.match(cssSource, /\.detail-gallery\s*{[^}]*height:\s*clamp\(380px, 48vh, 440px\)/s);
   assert.match(cssSource, /\.detail-top-title\s*{[^}]*min-height:\s*74px/s);

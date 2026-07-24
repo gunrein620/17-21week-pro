@@ -5318,26 +5318,11 @@ p {
   grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr);
   gap: 7px;
   width: min(100%, 430px);
-  padding: 24px 14px 12px;
+  padding: 12px 14px max(12px, env(safe-area-inset-bottom));
   border-top: 1px solid #eceef3;
   background: #ffffff;
   transform: translateX(-50%);
   box-shadow: 0 -12px 26px rgba(18, 24, 40, 0.12);
-}
-
-.contact-tooltip {
-  position: absolute;
-  top: 6px;
-  right: 14px;
-  left: 14px;
-  overflow: hidden;
-  color: #5f6878;
-  font-size: 0.66rem;
-  font-weight: 900;
-  line-height: 1;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .detail-contact-small,
@@ -5374,23 +5359,8 @@ p {
 .detail-contact-primary {
   background: #3b2f7a;
   color: #ffffff;
-}
-
-.detail-contact-primary strong {
-  min-width: 0;
-  overflow: hidden;
   font-size: 0.96rem;
   line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.detail-contact-primary span {
-  min-width: 0;
-  overflow: hidden;
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 0.68rem;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

@@ -1,4 +1,4 @@
-:root {
+.tenant-legacy-surface {
   --navy: #0b3558;
   --blue: #006bff;
   --teal: #0f766e;
@@ -17,33 +17,27 @@
     rgba(71, 103, 136, 0.08) 0 30px 50px;
   color: var(--ink);
   background: var(--mist);
+  min-height: 100vh;
   font-family:
     "Avenir Next",
     Manrope,
     Arial,
     sans-serif;
-}
 
-* {
-  box-sizing: border-box;
-}
+  * {
+    box-sizing: border-box;
+  }
 
-body {
-  min-height: 100vh;
-  margin: 0;
-  background: var(--mist);
-}
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
 
-button,
-input,
-textarea,
-select {
-  font: inherit;
-}
-
-button {
-  cursor: pointer;
-}
+  button {
+    cursor: pointer;
+  }
 
 .shell {
   width: min(1440px, calc(100% - 32px));
@@ -1211,4 +1205,5 @@ ul {
   .bubble {
     width: 100%;
   }
+}
 }
