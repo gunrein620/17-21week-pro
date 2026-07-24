@@ -201,7 +201,8 @@ export class SplatAssetService {
   /**
    * 공개 뷰어(?asset= 링크 방문자)용 조회 — 자산에 연결된 도면 가구와 3D 벽을 동봉한다.
    * 공개 엔드포인트이므로 도면 전체·소유자·주소는 노출하지 않고 필요한 JSON만 프로젝션한다.
-   * 각 소스 우선순위: 정합된 도면(floorPlanId) → 매물 스냅샷(listingId.floorPlan). 둘 다 없으면 null.
+   * 가구는 관리자가 갱신하는 매물 스냅샷이 최신 공개 정본이다.
+   * 벽은 정합된 도면(floorPlanId)을 우선한다.
    */
   async getForViewer(id: string) {
     const asset = await this.getById(id);
@@ -216,6 +217,15 @@ export class SplatAssetService {
     floorPlanId: string | null;
     listingId: string | null;
   }): Promise<unknown[] | null> {
+    if (asset.listingId) {
+      const listing = await this.getPrisma().tradeListing.findUnique({
+        where: { id: asset.listingId },
+        select: { floorPlan: true }
+      });
+      const furnitures = furnituresFromListingSnapshot(listing?.floorPlan);
+      if (furnitures) return filterPublicFurniture(furnitures);
+    }
+
     if (asset.floorPlanId) {
       // 도면 전체가 아니라 furnitures 컬럼만 select — 벽·소유자 정보가 새지 않게 한다.
       const plan = await this.getPrisma().floorPlan.findUnique({
@@ -223,16 +233,6 @@ export class SplatAssetService {
         select: { furnitures: true }
       });
       const furnitures = asFurnitureArray(plan?.furnitures);
-      if (furnitures) return filterPublicFurniture(furnitures);
-    }
-
-    if (asset.listingId) {
-      // 폴백: 직접등록 매물의 도면 스냅샷(walls3D/furnitures JSON). 여기서도 furnitures만 뽑는다.
-      const listing = await this.getPrisma().tradeListing.findUnique({
-        where: { id: asset.listingId },
-        select: { floorPlan: true }
-      });
-      const furnitures = furnituresFromListingSnapshot(listing?.floorPlan);
       if (furnitures) return filterPublicFurniture(furnitures);
     }
 

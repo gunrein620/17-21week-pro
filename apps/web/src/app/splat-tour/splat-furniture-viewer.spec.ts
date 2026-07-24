@@ -8,7 +8,7 @@ import {
   type ViewerFurnitureAsset
 } from "./splat-furniture";
 
-// ?asset= 링크 방문자 가구 소스 우선순위: off > 서버(REGISTERED) > 현재 매물 로컬 > 기존 폴백.
+// ?asset= 링크 방문자 가구 소스 우선순위: off > 서버(REGISTERED) > 빈 배치.
 describe("viewer furniture priority", () => {
   it("prefers server furniture over local draft when the asset is REGISTERED", () => {
     const listingId = "listing-a";
@@ -56,7 +56,7 @@ describe("viewer furniture priority", () => {
     }
   });
 
-  it("gates server furniture behind REGISTERED — an UPLOADED asset falls back to local", () => {
+  it("gates server furniture behind REGISTERED without leaking a local draft", () => {
     const state = resolveViewerFurniture(
       "",
       fakeStorage({
@@ -65,27 +65,24 @@ describe("viewer furniture priority", () => {
       { listingId: "listing-a", status: "UPLOADED", furnitures: [testFurniture("server")] }
     );
 
-    assert.equal(state.source, "floor-plan-draft");
-    assert.deepEqual(
-      state.furnitures.map((furniture) => furniture.id),
-      ["draft"]
-    );
+    assert.equal(state.source, "none");
+    assert.deepEqual(state.furnitures, []);
   });
 
-  it("falls back to local when the asset is null or ships no valid furniture", () => {
+  it("uses local draft only for the asset-less developer viewer", () => {
     const local = fakeStorage({
       floorPlanDraft: JSON.stringify({ furnitures: [testFurniture("draft")], savedAt: 10 })
     });
 
     assert.equal(resolveViewerFurniture("", local, null).source, "floor-plan-draft");
-    assert.equal(resolveViewerFurniture("", local, registeredAsset([])).source, "floor-plan-draft");
+    assert.equal(resolveViewerFurniture("", local, registeredAsset([])).source, "none");
     assert.equal(
       resolveViewerFurniture("", local, {
         listingId: "listing-a",
         status: "REGISTERED",
         furnitures: [{ id: "broken" }]
       }).source,
-      "floor-plan-draft"
+      "none"
     );
     assert.equal(
       resolveViewerFurniture("", local, {
@@ -93,7 +90,7 @@ describe("viewer furniture priority", () => {
         status: "REGISTERED",
         furnitures: "nope"
       }).source,
-      "floor-plan-draft"
+      "none"
     );
   });
 
@@ -118,7 +115,7 @@ describe("viewer furniture priority", () => {
     assert.deepEqual(state.furnitures, DEMO_SPLAT_FURNITURE);
   });
 
-  it("reads furniture from the current asset listing key and preserves its source", () => {
+  it("ignores legacy current-listing browser furniture for public assets", () => {
     const listingId = "listing-a";
     const objectCaptureFurniture = { ...testFurniture("listing-local"), source: "object-capture" };
     const state = resolveViewerFurniture(
@@ -132,12 +129,11 @@ describe("viewer furniture priority", () => {
       registeredAsset([], listingId)
     );
 
-    assert.equal(state.source, "listing-tour");
-    assert.deepEqual(state.furnitures.map((furniture) => furniture.id), ["listing-local"]);
-    assert.equal(state.furnitures[0]?.source, "object-capture");
+    assert.equal(state.source, "none");
+    assert.deepEqual(state.furnitures, []);
   });
 
-  it("does not read furniture saved under another listing key", () => {
+  it("does not leak another listing key or a floor-plan draft into a public asset", () => {
     const state = resolveViewerFurniture(
       "",
       fakeStorage({
@@ -150,11 +146,11 @@ describe("viewer furniture priority", () => {
       registeredAsset([], "listing-b")
     );
 
-    assert.equal(state.source, "floor-plan-draft");
-    assert.deepEqual(state.furnitures.map((furniture) => furniture.id), ["draft"]);
+    assert.equal(state.source, "none");
+    assert.deepEqual(state.furnitures, []);
   });
 
-  it("keeps an explicitly empty current-listing save instead of falling back to a draft", () => {
+  it("keeps a public asset empty regardless of an explicitly empty legacy save", () => {
     const listingId = "listing-a";
     const state = resolveViewerFurniture(
       "",
@@ -169,7 +165,7 @@ describe("viewer furniture priority", () => {
     assert.deepEqual(state.furnitures, []);
   });
 
-  it("falls back when the current-listing payload contains no valid furniture", () => {
+  it("does not fall back to a draft when legacy listing furniture is invalid", () => {
     const listingId = "listing-a";
     const state = resolveViewerFurniture(
       "",
@@ -180,8 +176,8 @@ describe("viewer furniture priority", () => {
       registeredAsset([], listingId)
     );
 
-    assert.equal(state.source, "floor-plan-draft");
-    assert.deepEqual(state.furnitures.map((furniture) => furniture.id), ["draft"]);
+    assert.equal(state.source, "none");
+    assert.deepEqual(state.furnitures, []);
   });
 });
 

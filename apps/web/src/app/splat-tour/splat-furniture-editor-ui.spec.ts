@@ -15,10 +15,12 @@ describe("splat tour furniture catalog drawer", () => {
     assert.match(source, /aria-label="가구 카탈로그"/);
   });
 
-  it("connects catalog selection and local persistence to the tour", () => {
+  it("connects catalog selection and memory-only session changes to the tour", () => {
     assert.match(source, /beginTourFurnitureDraft/);
-    // 매물별 키로 저장한다 — 전역 최신본 키는 매물 간 가구 누출 원인이라 제거됐다(f3f4c40c).
-    assert.match(source, /listingTourFurnitureStorageKey/);
+    assert.match(source, /source: "session"/);
+    assert.match(source, /이번 3D 투어에서만 반영됩니다/);
+    assert.doesNotMatch(source, /localStorage\.setItem/);
+    assert.doesNotMatch(source, /listingTourFurnitureStorageKey/);
     assert.match(source, /onFloorPointerDown/);
     assert.match(source, /onFurniturePointerDown/);
   });

@@ -7,7 +7,7 @@ export type SplatFurnitureSource =
   | "url-demo"
   | "resident-design"
   | "floor-plan-draft"
-  | "listing-tour"
+  | "session"
   | "asset-server";
 
 /** 매물 상세 "3D 보기"와 1인칭 투어가 공유하는 매물별 가구 배치 키. */
@@ -86,8 +86,8 @@ export interface ViewerFurnitureAsset {
  *   2. 서버 동봉 가구 — 자산이 REGISTERED이고 유효 furnitures가 있을 때만.
  *      (정합 전엔 도면 좌표와 splat이 안 맞아 가구가 허공에 뜨므로 REGISTERED 게이트 필수.)
  *      REGISTERED 자산에 맞춰 동봉된 공개 정본이므로 방문자 브라우저의 로컬 배치보다 우선한다.
- *   3. 현재 자산의 listingId와 일치하는 매물별 localStorage 배치.
- *   4. 기존 로컬/데모 체인(resolveSplatFurniture) — floorPlanDraft·residentFloorPlanDesign 등.
+ *   3. 공개 자산은 서버 가구가 없으면 빈 배치. 방문자 브라우저 저장값은 사용하지 않는다.
+ *   4. 자산 없는 개발용 뷰어만 기존 로컬/데모 체인을 사용한다.
  */
 export function resolveViewerFurniture(
   search: string,
@@ -105,8 +105,7 @@ export function resolveViewerFurniture(
     return { furnitures: serverFurnitures, source: "asset-server" };
   }
 
-  const listingFurnitureState = resolveListingTourFurniture(storage, asset?.listingId);
-  if (listingFurnitureState) return listingFurnitureState;
+  if (asset) return createEmptyState();
 
   return resolveSplatFurniture(search, storage);
 }
@@ -183,23 +182,6 @@ function readStoragePayload(storage: Pick<Storage, "getItem">, key: string): Rec
   } catch {
     return null;
   }
-}
-
-function resolveListingTourFurniture(
-  storage: Pick<Storage, "getItem"> | null,
-  listingId: string | null | undefined
-): SplatFurnitureState | null {
-  if (!storage || !listingId) return null;
-
-  const payload = readStoragePayload(storage, listingTourFurnitureStorageKey(listingId));
-  if (!payload) return null;
-  if (!Array.isArray(payload.furnitures)) return null;
-  if (payload.furnitures.length === 0) return createEmptyState();
-
-  // 검증된 원본 객체를 그대로 통과시켜 source(object-capture 등)를 렌더러까지 보존한다.
-  const furnitures = payload.furnitures.filter(isValidPlacedFurniture);
-  // 빈 배열은 명시적 선택이지만, 항목이 모두 손상된 저장본은 기존 도면 초안으로 폴백한다.
-  return furnitures.length > 0 ? { furnitures, source: "listing-tour" } : null;
 }
 
 /** 가장 최근 저장본이 이긴다 — 동률이면 배열 뒤쪽 resident가 이기는 기존 규칙을 유지한다. */

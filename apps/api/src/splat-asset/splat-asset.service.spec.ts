@@ -127,8 +127,8 @@ describe("SplatAssetService", () => {
     assert.equal((updateData?.jobError as string).length, 2048);
   });
 
-  it("projects floor-plan furniture and 3D walls with narrow public selects", async () => {
-    const asset = { id: "asset-1", floorPlanId: "fp-1", listingId: "listing-must-not-win" };
+  it("projects latest listing furniture while keeping registered floor-plan walls", async () => {
+    const asset = { id: "asset-1", floorPlanId: "fp-1", listingId: "listing-latest" };
     const wall = viewerWall("wall-1");
     const floorPlanQueries: Record<string, unknown>[] = [];
     const service = serviceWithFakes(
@@ -138,15 +138,13 @@ describe("SplatAssetService", () => {
           findUnique: async (args: Record<string, unknown>) => {
             floorPlanQueries.push(args);
             const select = args.select as Record<string, unknown>;
-            return select.furnitures
-              ? { furnitures: [{ id: "sofa" }, { id: "bed" }] }
-              : { room3d: { walls: [wall] } };
+            return { room3d: { walls: [wall] } };
           }
         },
         tradeListing: {
-          findUnique: async () => {
-            throw new Error("유효한 연결 도면보다 매물 스냅샷을 먼저 조회하면 안 됩니다.");
-          }
+          findUnique: async () => ({
+            floorPlan: { furnitures: [{ id: "manager-sofa" }] }
+          })
         }
       },
       { save: async () => ({ fileName: "unused", fileUrl: "/unused" }) }
@@ -155,7 +153,6 @@ describe("SplatAssetService", () => {
     const result = await service.getForViewer("asset-1");
 
     assert.deepEqual(floorPlanQueries.map((query) => query.select), [
-      { furnitures: true },
       { room3d: true }
     ]);
     // 소유자·주소·도면 전체를 고르지 않고 공개 뷰어에 필요한 두 컬럼만 각각 조회한다.
@@ -166,7 +163,7 @@ describe("SplatAssetService", () => {
       assert.equal("address" in select, false);
       assert.equal("sourceImageUrl" in select, false);
     }
-    assert.deepEqual(result.furnitures, [{ id: "sofa" }, { id: "bed" }]);
+    assert.deepEqual(result.furnitures, [{ id: "manager-sofa" }]);
     assert.deepEqual(result.walls, [wall]);
   });
 

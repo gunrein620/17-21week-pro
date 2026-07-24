@@ -10,14 +10,13 @@ import { SplatScene } from "./splat-scene";
 import { TourJoystick, type TourJoystickVector } from "./tour-joystick";
 import type { TourCameraPose, TourMoveInput } from "./tour-camera";
 import { SplatDropzone } from "./splat-dropzone";
-import { listingTourFurnitureStorageKey, loadViewerFurnitureFromBrowser, type SplatFurnitureState } from "./splat-furniture";
+import { loadViewerFurnitureFromBrowser, type SplatFurnitureState } from "./splat-furniture";
 import { SplatFurnitureLayer } from "./splat-furniture-layer";
 import {
   beginTourFurnitureDraft,
   cancelTourFurnitureDraft,
   clampTourFurniturePoint,
   confirmTourFurnitureDraft,
-  createTourFurnitureSavePayload,
   deleteTourFurnitureDraft,
   reopenTourFurnitureDraft,
   rotateTourFurnitureDraft,
@@ -128,8 +127,6 @@ export default function TourViewer({ isOwner = false }: { isOwner?: boolean } = 
   // RoomPlan(iOS) 캡처 도면(SplatAsset.captureFloorPlan) — splat과 같은 ARSession이라 정합 없이
   // 최우선으로 채택한다(resolveViewerPlanWalls 1순위). 마찬가지로 미검증 JSON.
   const [serverCaptureFloorPlan, setServerCaptureFloorPlan] = useState<unknown>(null);
-  // 가구 배치 저장 키의 매물 신원. null이면 이 자산은 매물에 연결돼 있지 않다.
-  const [assetListingId, setAssetListingId] = useState<string | null>(null);
   const planWallsState = useMemo(
     () => resolveViewerPlanWalls(serverCaptureFloorPlan, serverPlanWallsPayload, browserPlanWallsState),
     [browserPlanWallsState, serverCaptureFloorPlan, serverPlanWallsPayload]
@@ -196,25 +193,9 @@ export default function TourViewer({ isOwner = false }: { isOwner?: boolean } = 
     setSelectedFurnitureId(null);
   }
 
-  function persistFurnitureLayout(furnitures: PlacedFurniture[]) {
-    setFurnitureState({ furnitures, source: "listing-tour" });
-    // 매물별 키로 저장한다. 예전엔 매물 구분 없는 전역 키를 썼는데, 그러면 매물 A에서 놓은
-    // 가구가 매물 B의 투어에도 떴다(f3f4c40c에서 매물 상세·투어 읽기 경로를 이 키로 통일).
-    if (!assetListingId) {
-      // 매물 연결이 없으면 저장할 신원이 없다. 전역 키로 폴백하면 그게 곧 위 누출이므로,
-      // 화면에는 반영하되 저장은 하지 않고 그 사실을 알린다(조용히 성공한 척하지 않는다).
-      setFurnitureCatalogStatus("이 자산은 매물 연결이 없어 배치를 저장할 수 없습니다. 화면에만 반영됩니다.");
-      return;
-    }
-    try {
-      window.localStorage.setItem(
-        listingTourFurnitureStorageKey(assetListingId),
-        createTourFurnitureSavePayload(furnitures)
-      );
-      setFurnitureCatalogStatus("이 브라우저에 가구 배치를 저장했습니다.");
-    } catch {
-      setFurnitureCatalogStatus("가구 배치는 화면에 반영됐지만 브라우저 저장에 실패했습니다.");
-    }
+  function applyFurnitureLayout(furnitures: PlacedFurniture[]) {
+    setFurnitureState({ furnitures, source: "session" });
+    setFurnitureCatalogStatus("가구 배치가 이번 3D 투어에서만 반영됩니다. 투어를 나가면 기본 배치로 돌아갑니다.");
   }
 
   function handleFurnitureCatalogSelect(item: FurnitureCatalogItem) {
@@ -263,7 +244,7 @@ export default function TourViewer({ isOwner = false }: { isOwner?: boolean } = 
     const nextDraft = confirmTourFurnitureDraft(furnitureDraft);
     setFurnitureDraft(nextDraft);
     setSelectedFurnitureId(null);
-    persistFurnitureLayout(nextDraft.placed);
+    applyFurnitureLayout(nextDraft.placed);
   }
 
   function handleFurnitureDraftCancel() {
@@ -281,7 +262,7 @@ export default function TourViewer({ isOwner = false }: { isOwner?: boolean } = 
     const nextDraft = deleteTourFurnitureDraft(furnitureDraft);
     setFurnitureDraft(nextDraft);
     setSelectedFurnitureId(null);
-    persistFurnitureLayout(nextDraft.placed);
+    applyFurnitureLayout(nextDraft.placed);
   }
 
   function closeFurnitureCatalog() {
@@ -360,8 +341,6 @@ export default function TourViewer({ isOwner = false }: { isOwner?: boolean } = 
         setServerPlanWallsPayload(asset.walls);
         // RoomPlan 캡처 도면은 splat과 좌표계가 같아 resolver 1순위로 채택된다(정합 불필요).
         setServerCaptureFloorPlan(asset.captureFloorPlan);
-        // 가구 배치 저장 키를 매물별로 가르기 위해 자산의 매물 연결을 붙든다.
-        setAssetListingId(asset.listingId);
         // 저장된 스폰 시점(있으면)을 검증해 채택 — 무효/없음이면 폴백. 자산 상태(PROCESSING/FAILED)와
         // 무관하게 여기서 확정해둔다(재시도 후 같은 컴포넌트가 살아남아도 스냅 대상이 이미 준비돼 있게).
         setSpawnView(resolveTourSpawnView(asset.spawnView, SPAWN_VIEW));
@@ -391,8 +370,8 @@ export default function TourViewer({ isOwner = false }: { isOwner?: boolean } = 
         setAssetTransform(transform);
         // 벽 패널도 기본 OFF(2026-07-07 결정, splat-scene의 클립 기본값과 일치) — ?splatWalls=1로 옵트인.
         setShowPlanWalls(resolveWallReplace(window.location.search, false));
-        // 서버 동봉 가구를 우선순위대로 재해석한다. REGISTERED+유효 furnitures면 서버가 이기고,
-        // 아니면 마운트 때 채운 로컬/데모가 유지된다. ?furniture=0은 resolveViewerFurniture가 존중.
+        // 공개 자산은 REGISTERED 서버 기본 배치만 사용한다. 서버 가구가 없으면 빈 배치이며
+        // 방문자 브라우저의 예전 localStorage 값은 읽지 않는다.
         const furniture = loadViewerFurnitureFromBrowser(asset);
         applyLoadedFurniture(furniture);
         console.info(
