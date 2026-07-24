@@ -479,6 +479,12 @@ enum MessagingAnnouncementDraftStatus {
   SENT
 }
 
+enum WebPushDeliveryState {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
 enum ManagerReportPeriod {
   WEEK
   MONTH
@@ -650,6 +656,7 @@ model UserAccount {
   creditAccount              CreditAccount?             @relation("ManagerCreditAccount")
   autoPayPolicy              AutoPayPolicy?             @relation("ManagerAutoPayPolicy")
   garaVendorPayoutRequests   GaraVendorPayoutRequest[]
+  webPushSubscriptions       WebPushSubscription[]
 
   @@index([role, status])
 }
@@ -1976,6 +1983,48 @@ model MessagingAnnouncementDelivery {
 
   @@index([tenantId, state])
   @@index([announcementId, state])
+}
+
+model WebPushSubscription {
+  id             String   @id
+  userId         String
+  endpoint       String   @unique
+  p256dh         String
+  auth           String
+  expirationTime BigInt?
+  userAgent      String?
+  enabled        Boolean  @default(true)
+  lastSeenAt     DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user       UserAccount       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deliveries WebPushDelivery[]
+
+  @@index([userId, enabled])
+}
+
+model WebPushDelivery {
+  id             String               @id
+  announcementId String
+  subscriptionId String
+  payload        Json
+  state          WebPushDeliveryState @default(PENDING)
+  attemptCount   Int                  @default(0)
+  availableAt    DateTime             @default(now())
+  lockedAt       DateTime?
+  lockToken      String?
+  leaseExpiresAt DateTime?
+  deliveredAt    DateTime?
+  lastError      String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  subscription WebPushSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+
+  @@unique([announcementId, subscriptionId])
+  @@index([state, availableAt])
+  @@index([state, leaseExpiresAt])
 }
 
 model ManagerReport {
