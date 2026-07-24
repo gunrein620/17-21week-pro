@@ -11633,6 +11633,7 @@ export class RoomlogService implements OnModuleDestroy {
       photoRequested: false,
       readyToFinalize: false,
       filingIntent: false,
+      handoffDelivered: false,
       duplicateCandidates: []
     };
   }
@@ -11915,6 +11916,13 @@ export class RoomlogService implements OnModuleDestroy {
           ? "생활 불편이 커 빠른 확인과 일정 조율이 필요합니다."
           : "관리자 확인 후 일반 처리로 진행할 수 있습니다."
     }`;
+    const handoff = this.resolveDraftHandoff({
+      session,
+      latestTenantText,
+      threadText: text,
+      category,
+      readyToFinalize: requiredInfo.length === 0
+    });
 
     return {
       title: `${summaryLocation} ${detailCategory}`,
@@ -11949,14 +11957,52 @@ export class RoomlogService implements OnModuleDestroy {
       requiredInfo,
       photoRequested,
       readyToFinalize: requiredInfo.length === 0,
-      filingIntent:
-        this.detectFilingIntent(latestTenantText) ||
-        this.detectDraftRequestIntent(latestTenantText),
+      filingIntent: handoff.filingIntent,
+      handoffDelivered: handoff.handoffDelivered,
       location,
       occurredAt,
       availableTimes,
       duplicateCandidates
     };
+  }
+
+  // 접수 폼을 이번 턴에 화면으로 넘길지 판정한다. 여는 경로는 둘뿐이다.
+  //
+  // ① 세입자가 직접 요청한 턴("접수해줘", "요청서 띄워줘") — 몇 번이든 다시 연다.
+  // ② 하자·소음·공용공간 신고가 접수 가능한 수준으로 모였을 때 자동 1회 —
+  //    세입자는 보통 "접수해줘"라고 말하지 않고 문제만 설명한다. 명시 요청만 기다리면
+  //    AI가 "접수 초안은 ...입니다"라고 말해놓고 화면엔 아무것도 안 뜬다(실사고).
+  //
+  // 자동 전달은 스레드당 1회로 묶는다. 매 턴 다시 열면 세입자가 닫아도 계속 되살아난다.
+  private resolveDraftHandoff(input: {
+    session: IntakeSession;
+    latestTenantText: string;
+    threadText: string;
+    category: IntakeDraft["category"];
+    readyToFinalize: boolean;
+  }) {
+    const requested =
+      this.detectFilingIntent(input.latestTenantText) ||
+      this.detectDraftRequestIntent(input.latestTenantText);
+    const alreadyDelivered =
+      input.session.draft?.handoffDelivered === true || input.session.draft?.filingIntent === true;
+    const autoHandoff =
+      !alreadyDelivered &&
+      input.readyToFinalize &&
+      this.isReportableComplaint(input.category, input.threadText);
+    const filingIntent = requested || autoHandoff;
+
+    return { filingIntent, handoffDelivered: alreadyDelivered || filingIntent };
+  }
+
+  // 자동 전달 대상인가 — 접수할 "문제"가 실제로 서술된 신고성 대화만 해당한다.
+  // 납부·계약·기타 문의는 제외하고, 카테고리만 맞고 증상 서술이 없는 질문
+  // ("엘리베이터 점검 언제 해요?")도 제외한다.
+  private isReportableComplaint(category: IntakeDraft["category"], threadText: string) {
+    if (!["하자", "소음", "공용공간", "설비"].includes(category)) return false;
+
+    const compact = threadText.replace(/\s+/g, "");
+    return /(고장|안돼|안됨|안됩|안되|작동이안|작동안|안나와|안나옴|안나오|안열|안잠|안켜|새요|새는|샙니|누수|막혔|막힘|막혀|깨졌|깨짐|부서|터졌|멈췄|멈춤|멈춰|시끄|소음|곰팡이|얼룩|냄새|망가|파손|떨어졌|무너|이상해|이상합니)/.test(compact);
   }
 
   // 세입자가 접수를 명시적으로 요청했는지(로컬 폴백 판정) — 단순 증상 설명은 해당하지 않는다.
@@ -12411,7 +12457,10 @@ export class RoomlogService implements OnModuleDestroy {
         `(${summaryLine})`,
         ...safetyLines.map((line) => `- ${line}`),
         duplicateLine,
-        "내용을 확인하고 필요한 부분만 고친 뒤 보내기를 누르면 관리자에게 전달됩니다."
+        "내용을 확인하고 필요한 부분만 고친 뒤 보내기를 누르면 관리자에게 전달됩니다.",
+        // 음성 상담에서는 화면을 못 볼 수도 있으니 말로 접수하는 길도 같이 남긴다.
+        // (이 문장이 있어야 다음 턴의 짧은 승인 발화가 자동 접수로 이어진다.)
+        "고칠 게 없으면 '접수해줘'라고 말씀하셔도 바로 전달합니다."
       ]
         .filter(Boolean)
         .join("\n");
@@ -12474,11 +12523,18 @@ export class RoomlogService implements OnModuleDestroy {
       safetyLines.length > 0 &&
       !/(안전|전기|콘센트|스위치|가스|환기|불꽃|만지지|119|문이)/.test(generated);
 
-    if (lacksSafety) {
-      return [...safetyLines, "", generated].join("\n");
-    }
+    const withSafety = lacksSafety ? [...safetyLines, "", generated].join("\n") : generated;
 
-    return generated;
+    return this.withDraftHandoffNotice(withSafety, draft);
+  }
+
+  // 폼이 열리는 턴에는 "화면을 보라"는 안내가 반드시 있어야 한다. 모델이 이 안내를 빠뜨리고
+  // "접수 초안 정리해둘게요"로만 끝내면, 세입자는 화면에 뜬 요청서를 못 보고 넘어간다.
+  private withDraftHandoffNotice(message: string, draft: IntakeDraft) {
+    if (!draft.filingIntent) return message;
+    if (/화면/.test(message)) return message;
+
+    return `${message}\n화면에 접수 초안을 띄웠어요. 내용을 확인하고 수정한 뒤 보내기를 누르면 관리자에게 전달됩니다.`;
   }
 
   private buildIntakeResponseInstructions(session: IntakeSession) {
@@ -12505,9 +12561,9 @@ export class RoomlogService implements OnModuleDestroy {
       "- draft.intakeSlots에는 symptom, location, occurrence, risk, photo, visitTime 6개를 항상 넣고, 이미 확인된 정보는 COLLECTED, 더 물어볼 정보는 NEEDS_INFO, 이번 이슈에 덜 중요한 정보는 OPTIONAL로 표시합니다. risk 슬롯은 세입자가 위험을 직접 말했을 때만 COLLECTED로 채우고, 말하지 않았으면 OPTIONAL로 두며 절대 NEEDS_INFO로 만들어 되묻지 않습니다.",
       "- 사진이 있으면 사진 URL을 관리자 검토 자료로 연결하고, 사진이 부족하면 근접/전체 사진을 구분해서 요청합니다.",
       "- 응답은 세입자에게 보낼 assistantMessage와 접수 초안 draft를 JSON으로만 반환합니다.",
-      "- draft.readyToFinalize는 증상, 위치, 방문 가능 시간 또는 후속 안내가 충분할 때만 true입니다.",
+      "- draft.readyToFinalize는 증상, 위치, 방문 가능 시간 또는 후속 안내가 충분할 때만 true입니다. 다만 엘리베이터·복도·주차장 같은 공용공간과 층간소음은 세대 방문이 필요 없으므로 방문 가능 시간을 묻지 않고, 증상과 위치만 확인되면 true로 둡니다.",
       "- 긴급도(priority)와 안전 위험 여부는 세입자에게 묻지 않습니다. 대화 내용으로 시스템이 알아서 판단하는 값이니 질문도, 확인 요청도 하지 않습니다.",
-      "- draft.filingIntent는 시스템이 세입자 발화로 직접 판정하므로 모델 값은 무시됩니다. 접수 폼을 열지 말지 스스로 정하려 하지 말고, 대화 내용에만 집중하세요.",
+      "- draft.filingIntent는 시스템이 판정하므로 모델 값은 무시됩니다. 접수 폼을 열지 말지 스스로 정하려 하지 말고, 대화 내용에만 집중하세요. 폼은 ① 세입자가 접수·초안을 직접 요청한 턴, ② 신고 내용이 접수 가능한 수준으로 모인 턴(상담당 1회)에 자동으로 열립니다.",
       "- filingIntent가 true인 턴에는 화면에 접수 폼이 열리고 세입자가 직접 수정·전송합니다. 그 턴에는 추가 질문을 하지 말고, 정보가 부족해도 아는 내용으로 초안을 채운 뒤 '화면에 초안을 띄웠어요. 수정해서 보내기를 눌러주세요'라고 안내합니다. readyToFinalize는 true로 둡니다.",
       "- 초안에 긴급도는 적지 않습니다.",
       "- 세입자가 '승인', '진행해', '접수해줘'처럼 짧게 동의한 턴에만 시스템이 자동 접수합니다. 그 턴에는 접수를 진행했다고 안내합니다.",
@@ -12785,6 +12841,7 @@ export class RoomlogService implements OnModuleDestroy {
       // 모델은 "집주인한테 문의 보내줘", "얼마인지 보여줘" 같은 말도 접수 요청으로 판단해
       // 매 턴 폼을 띄웠다(실사고). 폼을 여는 조건은 서버 규칙으로만 결정한다.
       filingIntent: fallback.filingIntent,
+      handoffDelivered: fallback.handoffDelivered,
       location: generated.location?.trim() || fallback.location,
       occurredAt: generated.occurredAt?.trim() || fallback.occurredAt,
       availableTimes: generated.availableTimes?.trim() || fallback.availableTimes,
@@ -13449,13 +13506,14 @@ export class RoomlogService implements OnModuleDestroy {
       "1. 증상과 위치를 자연스럽게 확인합니다.",
       "2. 발생 시점과 지금도 반복되는지를 한 번 확인합니다.",
       "3. 사진이 없고 하자 판단에 필요하면 근접 사진 1장과 공간 전체 사진 1장을 요청합니다.",
-      "4. 관리자나 업체 방문 가능 시간대를 한 번 확인합니다.",
+      "4. 세대 내부 하자일 때만 방문 가능 시간대를 한 번 확인합니다. 엘리베이터·복도·주차장 같은 공용공간이나 층간소음은 세대 방문이 필요 없으니 묻지 않습니다.",
       "5. 충분한 정보가 모이면 접수 초안 제목, 요약, 위치, 추가 필요 정보를 짧게 정리합니다.",
       "",
       "# 접수 초안 전달",
-      "- 세입자가 '접수해줘', '초안 작성해줘', '요청서 띄워줘', '내가 적을게'처럼 말하면 그 즉시 화면에 접수 폼이 열립니다.",
-      "- 그 턴에는 추가 질문을 하지 말고, 아는 내용으로 초안을 정리했다고 말한 뒤 '화면에서 수정하고 보내기를 누르시면 됩니다'라고 안내하고 마무리합니다.",
+      "- 접수 폼은 화면에 자동으로 열립니다. ① 세입자가 '접수해줘', '초안 작성해줘', '요청서 띄워줘', '내가 적을게'처럼 말한 턴, ② 신고 내용이 접수 가능한 수준으로 모인 턴(상담당 1회)입니다.",
+      "- 폼이 열리는 턴에는 추가 질문을 하지 말고 '화면에 접수 초안을 띄웠어요. 내용을 확인하고 수정한 뒤 보내기를 누르시면 관리자에게 전달됩니다'라고 안내하고 마무리합니다.",
       "- 발생 시점이나 방문 시간을 못 받았어도 화면에서 직접 채울 수 있으니 다시 캐묻지 않습니다.",
+      "- '접수 초안은 …입니다'라고 말로만 읊고 끝내지 않습니다. 정리했으면 화면 폼을 확인하라고 안내합니다.",
       "",
       "# 계약·납부 질문",
       "- 아래 '세입자 계약·납부 정보'에 값이 있으면 세입자가 물을 때 그 값으로 바로 한두 문장으로 답합니다.",
@@ -13532,8 +13590,14 @@ export class RoomlogService implements OnModuleDestroy {
       return naturalTimeMatch[0].replace(/\s+/g, " ").replace(/\s*(방문|가능).*$/, "").trim();
     }
 
-    if (text.includes("언제든")) {
+    if (text.includes("언제든") || /아무\s*때/.test(text)) {
       return "언제든 가능";
+    }
+
+    // "지금 당장", "바로 와주세요"도 방문 가능 시간을 말한 것이다 — 못 잡으면 같은 질문을 다시 한다.
+    // ("지금"만으로는 잡지 않는다 — "지금도 물이 새요"처럼 증상 서술에 흔히 붙는다.)
+    if (/지금\s*당장/.test(text) || /(당장|바로)\s*(와|방문|가능|해주|봐주|점검)/.test(text)) {
+      return "지금 즉시 가능";
     }
 
     return undefined;

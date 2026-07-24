@@ -1626,6 +1626,9 @@ export type IntakeDraft = {
   photoRequested: boolean;
   readyToFinalize: boolean;
   filingIntent: boolean;
+  // 이 상담에서 접수 폼을 이미 한 번 넘겼는지. 자동 전달은 스레드당 1회만 하고,
+  // 이후에는 세입자가 직접 요청할 때만 다시 띄운다.
+  handoffDelivered?: boolean;
   location?: string;
   occurredAt?: string;
   availableTimes?: string;

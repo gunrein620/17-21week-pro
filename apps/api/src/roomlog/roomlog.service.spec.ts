@@ -3999,6 +3999,71 @@ describe("RoomlogService", () => {
     }
   });
 
+  it("opens the request form once on its own when a complaint is complete enough to file", async () => {
+    const originalApiKey = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    const service = new RoomlogService();
+    const { session } = service.createIntakeSession("tenant-demo", { roomId: "room-301" });
+
+    try {
+      // 세입자는 보통 "접수해줘"라고 말하지 않는다. 신고 내용이 모이면 폼이 알아서 떠야 한다.
+      const reportReply = await service.sendIntakeMessage("tenant-demo", session.id, {
+        messageText: "엘리베이터가 작동이 안 돼요.",
+        inputMode: "CHAT"
+      });
+
+      assert.equal(reportReply.session.draft.readyToFinalize, true);
+      assert.equal(reportReply.session.draft.filingIntent, true);
+      assert.match(reportReply.assistantMessage.messageText, /화면.*초안|보내기/);
+
+      // 자동 전달은 상담당 1회다 — 다음 턴에 다시 띄우면 세입자가 닫아도 계속 되살아난다.
+      const followUpReply = await service.sendIntakeMessage("tenant-demo", session.id, {
+        messageText: "오늘 아침부터요.",
+        inputMode: "CHAT"
+      });
+
+      assert.equal(followUpReply.session.draft.filingIntent, false);
+    } finally {
+      if (originalApiKey) {
+        process.env.OPENAI_API_KEY = originalApiKey;
+      } else {
+        delete process.env.OPENAI_API_KEY;
+      }
+    }
+  });
+
+  it("does not open the request form for questions that have no problem to report", async () => {
+    const originalApiKey = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    const service = new RoomlogService();
+
+    try {
+      for (const messageText of [
+        "엘리베이터 정기 점검은 언제 하나요?",
+        "이번 달 관리비 얼마인지 알려주세요.",
+        "계약 만기가 언제였죠?"
+      ]) {
+        const { session } = service.createIntakeSession("tenant-demo", { roomId: "room-301" });
+        const reply = await service.sendIntakeMessage("tenant-demo", session.id, {
+          messageText,
+          inputMode: "CHAT"
+        });
+
+        assert.equal(
+          reply.session.draft.filingIntent,
+          false,
+          `접수 폼이 뜨면 안 되는 발화: ${messageText}`
+        );
+      }
+    } finally {
+      if (originalApiKey) {
+        process.env.OPENAI_API_KEY = originalApiKey;
+      } else {
+        delete process.env.OPENAI_API_KEY;
+      }
+    }
+  });
+
   it("keeps the server as the only authority on opening the request form", async () => {
     const originalApiKey = process.env.OPENAI_API_KEY;
     const originalFetch = globalThis.fetch;
