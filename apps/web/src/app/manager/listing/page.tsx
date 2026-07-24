@@ -25,10 +25,10 @@ const linkStyle = {
   fontWeight: 800,
 } as const;
 
-type SearchParams = Promise<{ status?: string }>;
+type SearchParams = Promise<{ status?: string; furnitureSaved?: string }>;
 
 export default async function ManagerListingPage({ searchParams }: { searchParams: SearchParams }) {
-  const { status } = await searchParams;
+  const { status, furnitureSaved } = await searchParams;
   const activeStatus = status === "available" ? "available" : "contracted";
   const user = await requireUser("LANDLORD");
   let rows: ManagerListingRow[] = [];
@@ -62,7 +62,11 @@ export default async function ManagerListingPage({ searchParams }: { searchParam
             <p>잠시 후 다시 시도해 주세요.</p>
           </Card>
         ) : (
-          <ManagerListingBoard initialListings={rows} activeStatus={activeStatus} />
+          <ManagerListingBoard
+            initialListings={rows}
+            activeStatus={activeStatus}
+            furnitureSaved={furnitureSaved === "1"}
+          />
         )}
       </div>
     </ManagerAppShell>

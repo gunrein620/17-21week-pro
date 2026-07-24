@@ -26,6 +26,15 @@ test("detail dialog exposes edit and confirmed removal flows", () => {
   assert.match(component, /setListings\(\(current\) => current\.filter/);
 });
 
+test("available listings expose the public 3D furniture editor when a floor plan exists", () => {
+  assert.match(component, /selected\.statusLabel === "노출중"/);
+  assert.match(component, /\/manager\/listing\/\$\{encodeURIComponent\(selected\.id\)\}\/furniture/);
+  assert.match(component, /3D 가구 재배치/);
+  assert.match(component, /먼저 3D 도면을 연결해 주세요/);
+  assert.match(component, /furnitureSaved/);
+  assert.match(component, /3D 가구 공개 기본 배치를 저장했습니다/);
+});
+
 test("edit mode exposes individual photo and 3D floor plan controls", () => {
   for (const text of ["사진 추가", "대표 사진", "3D 도면 다시 열기", "도면 JSON 업로드", "3D 연결 해제"]) {
     assert.match(component, new RegExp(text));

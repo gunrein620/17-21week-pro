@@ -43,5 +43,5 @@ test("manager listing empty state omits the new listing registration action", ()
 
 test("manager listing page delegates interactive rows to the client board", () => {
   assert.match(pageSource, /import \{ ManagerListingBoard \}/);
-  assert.match(pageSource, /<ManagerListingBoard initialListings=\{rows\} activeStatus=\{activeStatus\} \/>/);
+  assert.match(pageSource, /furnitureSaved=\{furnitureSaved === "1"\}/);
 });

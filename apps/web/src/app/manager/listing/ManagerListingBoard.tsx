@@ -82,9 +82,11 @@ function managerFloorPlanRequestId(listingId: string) {
 export function ManagerListingBoard({
   initialListings,
   activeStatus,
+  furnitureSaved = false,
 }: {
   initialListings: ManagerListingRow[];
   activeStatus: ListingStatusTab;
+  furnitureSaved?: boolean;
 }) {
   const [listings, setListings] = useState(initialListings);
   const [viewMode, setViewMode] = useState<ListingViewMode>("all");
@@ -285,6 +287,11 @@ export function ManagerListingBoard({
 
   return (
     <>
+      {furnitureSaved ? (
+        <p className={styles.mediaNotice} role="status">
+          3D 가구 공개 기본 배치를 저장했습니다.
+        </p>
+      ) : null}
       {listings.length === 0 ? (
         <Card className={styles.empty}>
           <strong>등록된 매물이 없습니다</strong>
@@ -405,6 +412,25 @@ export function ManagerListingBoard({
                   {mediaMessage ? <p className={styles.mediaNotice} role="status">{mediaMessage}</p> : null}
                   {error ? <p className={styles.error} role="alert">{error}</p> : null}
                   <div className={styles.actions}>
+                    {selected.statusLabel === "노출중" ? (
+                      selected.floorPlan ? (
+                        <Link
+                          className={styles.actionButton}
+                          href={`/manager/listing/${encodeURIComponent(selected.id)}/furniture`}
+                        >
+                          3D 가구 재배치
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          className={styles.actionButton}
+                          disabled
+                          title="먼저 3D 도면을 연결해 주세요"
+                        >
+                          3D 가구 재배치
+                        </button>
+                      )
+                    ) : null}
                     {selected.statusLabel === "계약완료" ? (
                       <button
                         type="button"
