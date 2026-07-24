@@ -26,6 +26,7 @@ import type {
 import type { Store } from "../roomlog.service";
 import { resolveManagerTarget } from "./manager-target-resolver";
 import { ANNOUNCEMENT_LANGUAGES, announcementSourceHash } from "./roomlog-announcement-support";
+import type { AnnouncementPushTarget } from "@roomlog/types";
 
 type InitialThreadMessage = NonNullable<CreateMessagingThreadInput["initialMessage"]>;
 
@@ -620,6 +621,33 @@ export class RoomlogMessagingDomain {
     this.persistStore();
 
     return this.buildAnnouncementResult(announcement);
+  }
+
+  unreadAnnouncementCount(tenantId: string): number {
+    return this.store.messagingAnnouncementDeliveries.filter(
+      (delivery) => delivery.tenantId === tenantId && delivery.state === "unread"
+    ).length;
+  }
+
+  announcementPushTargets(announcementId: string): AnnouncementPushTarget[] {
+    return this.store.messagingAnnouncementDeliveries
+      .filter((delivery) => delivery.announcementId === announcementId)
+      .map((delivery) => {
+        const announcement = this.presentTenantAnnouncement(delivery);
+        return {
+          tenantId: delivery.tenantId,
+          payload: {
+            type: "announcement",
+            announcementId,
+            title: announcement.title,
+            body: announcement.body,
+            url: `/tenant/messaging/02/${encodeURIComponent(announcementId)}`,
+            category: announcement.category,
+            unreadCount: this.unreadAnnouncementCount(delivery.tenantId),
+            sentAt: announcement.sentAt
+          }
+        };
+      });
   }
 
   listTenantMessagingAnnouncements(tenantId: string, roomId?: string): MessagingAnnouncement[] {

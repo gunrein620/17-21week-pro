@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   OnModuleDestroy,
   Optional,
@@ -47,6 +48,10 @@ import {
   type TossPaymentGateway
 } from "../payment/toss-payment.gateway";
 import { CreditService } from "../credit/credit.service";
+import {
+  WEB_PUSH_COORDINATOR,
+  WebPushCoordinator
+} from "../web-push/web-push.coordinator";
 import { createFileStorageAdapter, FileStorageAdapter } from "./storage.service";
 import {
   hasRequiredPasswordMix,
@@ -2485,6 +2490,7 @@ function shouldSeedDemoData(option?: boolean) {
 
 @Injectable()
 export class RoomlogService implements OnModuleDestroy {
+  private readonly logger = new Logger(RoomlogService.name);
   private readonly store: Store;
   private readonly storeFilePath?: string;
   private readonly uploadDir: string;
@@ -2523,7 +2529,10 @@ export class RoomlogService implements OnModuleDestroy {
     @Inject(ROOMLOG_SERVICE_OPTIONS)
     options: RoomlogServiceOptions = {},
     @Optional()
-    private readonly creditService?: CreditService
+    private readonly creditService?: CreditService,
+    @Optional()
+    @Inject(WEB_PUSH_COORDINATOR)
+    private readonly webPush?: WebPushCoordinator
   ) {
     const configuredStoreFile = options.storeFilePath ?? process.env.ROOMLOG_STORE_FILE;
     this.storeFilePath = configuredStoreFile?.trim() || undefined;
@@ -5812,6 +5821,7 @@ export class RoomlogService implements OnModuleDestroy {
           title,
           body: announcementBody
         });
+        await this.enqueueAnnouncementPush(result.announcementId);
 
         return {
           status: "executed",
@@ -9709,8 +9719,23 @@ export class RoomlogService implements OnModuleDestroy {
     return this.messaging.listManagerAnnouncementRecipients(managerId, draftId);
   }
 
-  sendManagerAnnouncementDraft(managerId: string, draftId: string) {
-    return this.messaging.sendManagerAnnouncementDraft(managerId, draftId);
+  async sendManagerAnnouncementDraft(managerId: string, draftId: string) {
+    const result = this.messaging.sendManagerAnnouncementDraft(managerId, draftId);
+    await this.enqueueAnnouncementPush(result.announcementId);
+    return result;
+  }
+
+  private async enqueueAnnouncementPush(announcementId: string): Promise<void> {
+    try {
+      await this.webPush?.enqueue(
+        this.messaging.announcementPushTargets(announcementId)
+      );
+    } catch (error) {
+      const errorName = error instanceof Error ? error.name : "UnknownError";
+      this.logger.error(
+        `공지 Web Push 작업 생성에 실패했습니다. (${errorName})`
+      );
+    }
   }
 
   listTenantMessagingAnnouncements(tenantId: string, roomId?: string) {

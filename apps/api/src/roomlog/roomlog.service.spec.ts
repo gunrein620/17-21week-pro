@@ -5399,7 +5399,7 @@ describe("RoomlogService", () => {
     );
   });
 
-  it("requires reviewed urgent announcement translations before send and separates read from confirmation", () => {
+  it("requires reviewed urgent announcement translations before send and separates read from confirmation", async () => {
     const service = new RoomlogService();
     const sourceTitle = "긴급 단수 안내";
     const sourceBody = "오늘 18시부터 긴급 단수가 있습니다.";
@@ -5415,7 +5415,7 @@ describe("RoomlogService", () => {
       translations: []
     });
 
-    const koreanOnlySent = service.sendManagerAnnouncementDraft(
+    const koreanOnlySent = await service.sendManagerAnnouncementDraft(
       "landlord-demo",
       koreanOnlyDraft.id
     );
@@ -5445,7 +5445,7 @@ describe("RoomlogService", () => {
       ]
     });
 
-    assert.throws(
+    await assert.rejects(
       () => service.sendManagerAnnouncementDraft("landlord-demo", unsafeDraft.id),
       /검수|번역/
     );
@@ -5487,7 +5487,7 @@ describe("RoomlogService", () => {
         .some((announcement) => announcement.draftId === reviewedDraft.id),
       false
     );
-    const sent = service.sendManagerAnnouncementDraft("landlord-demo", reviewedDraft.id);
+    const sent = await service.sendManagerAnnouncementDraft("landlord-demo", reviewedDraft.id);
     const tenantAnnouncements = service.listTenantMessagingAnnouncements("tenant-demo");
     const deliveredAnnouncement = tenantAnnouncements.find(
       (announcement) => announcement.id === sent.announcementId
@@ -5520,7 +5520,7 @@ describe("RoomlogService", () => {
     );
   });
 
-  it("invalidates reviewed translations when the Korean announcement source changes", () => {
+  it("invalidates reviewed translations when the Korean announcement source changes", async () => {
     const service = new RoomlogService();
     const title = "긴급 점검 안내";
     const body = "오늘 18시에 긴급 점검합니다.";
@@ -5550,13 +5550,13 @@ describe("RoomlogService", () => {
     });
 
     assert.equal(updated.translations.every((translation) => !translation.reviewed), true);
-    assert.throws(
+    await assert.rejects(
       () => service.sendManagerAnnouncementDraft("landlord-demo", created.id),
       /검수|원문|번역/
     );
   });
 
-  it("keeps translations reviewed when they were regenerated for the changed source", () => {
+  it("keeps translations reviewed when they were regenerated for the changed source", async () => {
     const service = new RoomlogService();
     const title = "긴급 점검 안내";
     const body = "오늘 18시에 긴급 점검합니다.";
@@ -5591,7 +5591,9 @@ describe("RoomlogService", () => {
     });
 
     assert.equal(updated.translations.every((translation) => translation.reviewed), true);
-    assert.doesNotThrow(() => service.sendManagerAnnouncementDraft("landlord-demo", created.id));
+    await assert.doesNotReject(
+      () => service.sendManagerAnnouncementDraft("landlord-demo", created.id)
+    );
   });
 
   it("updates manager announcement drafts without duplicating them and enforces target ownership", () => {
@@ -5636,7 +5638,7 @@ describe("RoomlogService", () => {
     );
   });
 
-  it("rejects sent draft updates and derives confirmation from category", () => {
+  it("rejects sent draft updates and derives confirmation from category", async () => {
     const service = new RoomlogService();
     const sourceHash = announcementSourceHash("긴급 점검 안내", "오늘 18시에 긴급 점검합니다.");
     const created = service.createManagerAnnouncementDraft("landlord-demo", {
@@ -5673,7 +5675,7 @@ describe("RoomlogService", () => {
     });
 
     assert.equal(created.confirmRequired, true);
-    service.sendManagerAnnouncementDraft("landlord-demo", created.id);
+    await service.sendManagerAnnouncementDraft("landlord-demo", created.id);
     assert.throws(
       () =>
         service.updateManagerAnnouncementDraft("landlord-demo", created.id, {
