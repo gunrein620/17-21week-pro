@@ -1716,10 +1716,6 @@ export default function TenantMyPage({
 
       {tenantToast ? <p className="mypage-toast" role="status">{tenantToast}</p> : null}
 
-      <section className="tenant-push-notification-card" aria-label="공지 푸시 알림 설정">
-        <TenantPushNotificationSetting />
-      </section>
-
       <section className="tenant-announcement-card" aria-label="집주인 공지사항">
         {announcementState.status === "ready" ? (
           <Link href="/tenant/messaging/02" className="tenant-announcement-link">
@@ -1937,6 +1933,10 @@ export default function TenantMyPage({
           </Link>
         ) : null}
         <div className="tenant-payment-watermark" aria-hidden="true" />
+      </section>
+
+      <section className="tenant-push-notification-card" aria-label="공지 푸시 알림 설정">
+        <TenantPushNotificationSetting />
       </section>
 
       <button

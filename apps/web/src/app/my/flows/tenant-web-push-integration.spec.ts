@@ -22,6 +22,16 @@ test("the real tenant my page exposes push opt-in and synchronizes the app badge
   assert.match(tenantPageSource, /<TenantBadgeSync\s*\/>/);
   assert.match(tenantPageSource, /<TenantPushNotificationSetting\s*\/>/);
   assert.match(tenantPageSource, /tenant-push-notification-card/);
+
+  const paymentCardIndex = tenantPageSource.indexOf('id="monthly-payment"');
+  const pushCardIndex = tenantPageSource.indexOf(
+    'className="tenant-push-notification-card"',
+  );
+  const assistantButtonIndex = tenantPageSource.indexOf(
+    'className="tenant-ai-assist-button"',
+  );
+  assert.ok(paymentCardIndex < pushCardIndex);
+  assert.ok(pushCardIndex < assistantButtonIndex);
 });
 
 test("enabling push immediately requests an unread badge refresh", () => {
