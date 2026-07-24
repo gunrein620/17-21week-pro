@@ -88,6 +88,34 @@ export function updateManagerListing(
   );
 }
 
+export function buildManagerListingFurniturePayload(
+  floorPlan: ManagerListingFloorPlan,
+  furnitures: readonly object[],
+): { floorPlan: ManagerListingFloorPlan } {
+  return {
+    floorPlan: {
+      ...floorPlan,
+      furnitures: furnitures.map((item) => ({ ...item })),
+    },
+  };
+}
+
+export function updateManagerListingFurniture(
+  listingId: string,
+  floorPlan: ManagerListingFloorPlan,
+  furnitures: readonly object[],
+  fetchImpl: typeof fetch = fetch,
+): Promise<TradeListing> {
+  return request(
+    `/api/trade/listings/${encodeURIComponent(listingId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(buildManagerListingFurniturePayload(floorPlan, furnitures)),
+    },
+    fetchImpl,
+  );
+}
+
 export async function terminateManagerListingContract(
   listingId: string,
   fetchImpl: typeof fetch = fetch,

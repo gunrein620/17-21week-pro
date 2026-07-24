@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildManagerListingFurniturePayload,
   buildManagerListingUpdatePayload,
   removeManagerListing,
   updateManagerListing,
+  updateManagerListingFurniture,
   uploadManagerListingPhotos,
 } from "./manager-listing-api";
+import type { ManagerListingFloorPlan } from "./manager-listing-media";
 
 const input = {
   title: "수정 매물",
@@ -103,4 +106,50 @@ test("surfaces the server error message", async () => {
     updateManagerListing("listing-1", input, fetchImpl as typeof fetch),
     /내 매물만 수정할 수 있습니다/,
   );
+});
+
+test("builds a furniture-only payload without dropping floor plan metadata", () => {
+  const floorPlan: ManagerListingFloorPlan = {
+    ...input.floorPlan,
+    name: "104호",
+    mitunet: {
+      schema: "roomlog-mitunet-floor-plan",
+      version: 1,
+      name: "104호",
+      canvasSize: [1200, 900],
+      contentRect: [0, 0, 1200, 900],
+      millimetersPerPixel: null,
+      polygons: { wall: [], door: [], window: [] },
+    },
+  };
+  const furnitures = [{ id: "chair-1", name: "의자", position: [1, 0, 2] }];
+
+  assert.deepEqual(buildManagerListingFurniturePayload(floorPlan, furnitures), {
+    floorPlan: { ...floorPlan, furnitures },
+  });
+});
+
+test("patches only the merged floor plan for a furniture save", async () => {
+  const requests: Array<{ url: string; init?: RequestInit }> = [];
+  const fetchImpl = async (url: string | URL | Request, init?: RequestInit) => {
+    requests.push({ url: String(url), init });
+    return new Response(JSON.stringify({ id: "listing-1", ...input }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  const furnitures = [{ id: "desk-1", name: "책상" }];
+
+  await updateManagerListingFurniture(
+    "listing-1",
+    input.floorPlan,
+    furnitures,
+    fetchImpl as typeof fetch,
+  );
+
+  assert.equal(requests[0]?.url, "/api/trade/listings/listing-1");
+  assert.equal(requests[0]?.init?.method, "PATCH");
+  assert.deepEqual(JSON.parse(String(requests[0]?.init?.body)), {
+    floorPlan: { ...input.floorPlan, furnitures },
+  });
 });
