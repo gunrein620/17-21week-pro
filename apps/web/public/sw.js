@@ -1,4 +1,5 @@
-const CACHE_NAME = "jibwoojibju-homes-v4";
+const CACHE_NAME = "jibwoojibju-homes-v5";
+const ANNOUNCEMENT_LIST_URL = "/tenant/messaging/02";
 const APP_SHELL = [
   "/",
   "/icon.svg",
@@ -24,6 +25,77 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
+  );
+});
+
+function notificationPayload(event) {
+  try {
+    const value = event.data?.json();
+    if (value?.type === "announcement" && typeof value.announcementId === "string") {
+      return value;
+    }
+  } catch {
+    // 손상된 payload도 사용자에게 안전한 기본 공지로 표시한다.
+  }
+
+  return {
+    type: "announcement",
+    announcementId: "unknown",
+    title: "새 공지",
+    body: "룸로그에서 새 공지를 확인해 주세요.",
+    url: ANNOUNCEMENT_LIST_URL,
+    unreadCount: 0
+  };
+}
+
+async function syncAppBadge(count) {
+  if (!("setAppBadge" in self.navigator)) return;
+
+  if (Number.isFinite(count) && count > 0) {
+    await self.navigator.setAppBadge(count);
+  } else if ("clearAppBadge" in self.navigator) {
+    await self.navigator.clearAppBadge();
+  }
+}
+
+self.addEventListener("push", (event) => {
+  const payload = notificationPayload(event);
+
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(payload.title || "새 공지", {
+        body: payload.body || "룸로그에서 새 공지를 확인해 주세요.",
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        tag: `announcement:${payload.announcementId}`,
+        data: { url: payload.url || ANNOUNCEMENT_LIST_URL }
+      }),
+      syncAppBadge(Number(payload.unreadCount))
+    ])
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(
+    event.notification.data?.url || ANNOUNCEMENT_LIST_URL,
+    self.location.origin
+  );
+  if (target.origin !== self.location.origin) {
+    target.href = new URL(ANNOUNCEMENT_LIST_URL, self.location.origin).href;
+  }
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then(async (windowClients) => {
+        const client = windowClients[0];
+        if (client) {
+          await client.navigate(target.href);
+          return client.focus();
+        }
+        return self.clients.openWindow(target.href);
+      })
   );
 });
 

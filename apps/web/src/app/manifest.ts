@@ -5,6 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "집우집주",
     short_name: "집우집주",
     description: "3D 투어와 실매물 확인 중심의 부동산 탐색 서비스",
+    id: "/",
     start_url: "/",
     scope: "/",
     display: "standalone",
