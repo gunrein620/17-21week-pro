@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
-import { loadWebPushConfig } from "./web-push.sender";
+import webpush = require("web-push");
+import { loadWebPushConfig, NodeWebPushSender } from "./web-push.sender";
 
 describe("loadWebPushConfig", () => {
   it("disables web push unless all VAPID settings exist", () => {
@@ -26,6 +27,21 @@ describe("loadWebPushConfig", () => {
         publicKey: "public",
         privateKey: "private"
       }
+    );
+  });
+});
+
+describe("NodeWebPushSender", () => {
+  it("initializes with the CommonJS web-push runtime", () => {
+    const vapidKeys = webpush.generateVAPIDKeys();
+
+    assert.doesNotThrow(
+      () =>
+        new NodeWebPushSender({
+          subject: "mailto:test@example.com",
+          publicKey: vapidKeys.publicKey,
+          privateKey: vapidKeys.privateKey
+        })
     );
   });
 });

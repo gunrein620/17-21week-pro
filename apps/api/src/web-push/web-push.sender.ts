@@ -1,5 +1,5 @@
 import type { AnnouncementPushPayload } from "@roomlog/types";
-import webpush from "web-push";
+import webpush = require("web-push");
 
 export interface WebPushConfig {
   subject: string;
