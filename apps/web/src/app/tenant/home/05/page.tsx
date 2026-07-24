@@ -1,7 +1,9 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
-import { Badge, Button, Card } from "@roomlog/ui";
+import { Badge, Card } from "@roomlog/ui";
 import { HOME_ROUTES } from "@/lib/home-nav";
+import { PushNotificationSetting } from "./PushNotificationSetting";
+import { TenantLogoutButton } from "./TenantLogoutButton";
 
 const labelStyle: CSSProperties = {
   fontSize: "var(--fs-caption)",
@@ -76,7 +78,7 @@ export default function Page() {
         <section style={{ display: "flex", flexDirection: "column", gap: "var(--space-sm)" }}>
           <div style={labelStyle}>알림 수신</div>
           <Card style={{ display: "grid", gap: "var(--space-sm)" }}>
-            <SettingRow label="앱 푸시" value="켜짐" />
+            <PushNotificationSetting />
             <SettingRow label="문자" value="중요 알림만" />
             <SettingRow label="카카오" value="준비 중" />
           </Card>
@@ -94,9 +96,7 @@ export default function Page() {
             <Link href={HOME_ROUTES["T-HOME-07"]} style={linkButtonStyle}>
               호실 추가/재연결
             </Link>
-            <Button variant="ghost" fullWidth>
-              로그아웃
-            </Button>
+            <TenantLogoutButton />
           </Card>
         </section>
 

@@ -2,6 +2,7 @@ import type { Ticket, Bill } from "@roomlog/types";
 import { listTickets } from "./defect-api";
 import { getUser, type SessionUser } from "./session";
 import { CROSS_ROUTES } from "./home-nav";
+import { getUnreadAnnouncementCount } from "./messaging-api";
 
 // 임차인 통합 홈 집계 — 하자(티켓)·호실은 팀 실 백엔드(serverFetch)로 연결(레퍼런스 패턴).
 // 납부·대화·공지는 아직 팀 백엔드가 없다 → 데모를 실데이터처럼 노출하지 않는다(빈/0).
@@ -23,9 +24,10 @@ const isActiveTicket = (t: Ticket) => t.status !== "resolved";
 const stripHo = (s?: string) => (s ?? "").replace(/\s*호\s*$/, "");
 
 export async function getHomeSummary(sessionUser?: SessionUser): Promise<HomeSummary> {
-  const [user, tickets] = await Promise.all([
+  const [user, tickets, unreadAnnouncements] = await Promise.all([
     sessionUser ? Promise.resolve(sessionUser) : getUser(),
-    listTickets()
+    listTickets(),
+    getUnreadAnnouncementCount().catch(() => ({ count: 0 }))
   ]);
   const active = tickets.filter(isActiveTicket);
 
@@ -41,7 +43,7 @@ export async function getHomeSummary(sessionUser?: SessionUser): Promise<HomeSum
     activeTickets: active.slice(0, 2),
     billsDue: [],
     unreadThreads: 0,
-    unreadAnnouncements: 0,
+    unreadAnnouncements: unreadAnnouncements.count,
     todo
   };
 }

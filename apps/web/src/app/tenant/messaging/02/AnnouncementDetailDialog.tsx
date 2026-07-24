@@ -10,6 +10,7 @@ import { Building2, CalendarDays, CircleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent, type SyntheticEvent } from "react";
 import styles from "./AnnouncementListPage.module.css";
+import { UNREAD_ANNOUNCEMENT_CHANGED } from "@/lib/web-push-client";
 
 const CATEGORY_LABELS: Record<AnnouncementCategory, string> = {
   urgent: "긴급",
@@ -93,6 +94,7 @@ export function AnnouncementDetailDialog({
         throw new Error(await responseErrorMessage(response, "공지 상태를 변경하지 못했습니다."));
       }
       onAnnouncementChange((await response.json()) as Announcement);
+      window.dispatchEvent(new Event(UNREAD_ANNOUNCEMENT_CHANGED));
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "공지 상태를 변경하지 못했습니다.");
     } finally {
