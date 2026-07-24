@@ -28,6 +28,12 @@ describe("messaging api path contracts", () => {
       tenantMessagingPaths.confirmAnnouncement("ann_1"),
       "/tenant/messaging/announcements/ann_1/confirm"
     );
+    assert.equal(tenantMessagingPaths.pushConfig(), "/tenant/push/vapid-public-key");
+    assert.equal(tenantMessagingPaths.pushSubscriptions(), "/tenant/push/subscriptions");
+    assert.equal(
+      tenantMessagingPaths.unreadAnnouncementCount(),
+      "/tenant/messaging/unread-announcement-count"
+    );
   });
 
   it("routes manager messaging through manager-scoped API paths", () => {

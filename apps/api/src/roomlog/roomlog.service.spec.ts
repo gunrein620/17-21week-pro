@@ -8458,3 +8458,86 @@ describe("RoomlogService", () => {
     assert.equal(service.listManagerMessagingThreads("manager-report-a", "payment").length, 0);
   });
 });
+
+describe("tenant push subscription and unread announcement count", () => {
+  function setup() {
+    const calls: Array<{ action: string; userId: string; endpoint?: string }> = [];
+    const webPush = {
+      configView: () => ({ enabled: true, publicKey: "test-public-key" }),
+      subscribe: async (userId: string, input: { endpoint: string }) => {
+        calls.push({ action: "subscribe", userId, endpoint: input.endpoint });
+        return { subscribed: true as const };
+      },
+      unsubscribe: async (userId: string, input: { endpoint: string }) => {
+        calls.push({ action: "unsubscribe", userId, endpoint: input.endpoint });
+        return { unsubscribed: true };
+      },
+      enqueue: async () => 0
+    };
+    const service = new RoomlogService({}, undefined, webPush as any);
+    const controller = new RoomlogController(service, new RealtimeGateway());
+    const tenant = service.login({
+      email: "tenant@roomlog.test",
+      password: "password123!"
+    });
+    const landlord = service.login({
+      email: "manager@roomlog.test",
+      password: "password123!"
+    });
+
+    return {
+      calls,
+      controller,
+      tenantHeader: `Bearer ${tenant.accessToken}`,
+      landlordHeader: `Bearer ${landlord.accessToken}`
+    };
+  }
+
+  it("allows a tenant to read config and manage only their push subscription", async () => {
+    const { calls, controller, tenantHeader } = setup();
+    const input = {
+      endpoint: "https://push.example/subscription",
+      expirationTime: null,
+      keys: { p256dh: "p256dh", auth: "auth" }
+    };
+
+    assert.deepEqual(controller.getTenantWebPushConfig(tenantHeader), {
+      enabled: true,
+      publicKey: "test-public-key"
+    });
+    assert.deepEqual(await controller.subscribeTenantWebPush(tenantHeader, input), {
+      subscribed: true
+    });
+    assert.deepEqual(
+      await controller.unsubscribeTenantWebPush(tenantHeader, {
+        endpoint: input.endpoint
+      }),
+      { unsubscribed: true }
+    );
+    assert.deepEqual(calls, [
+      { action: "subscribe", userId: "tenant-demo", endpoint: input.endpoint },
+      { action: "unsubscribe", userId: "tenant-demo", endpoint: input.endpoint }
+    ]);
+  });
+
+  it("returns the tenant's server unread announcement count", () => {
+    const { controller, tenantHeader } = setup();
+    const result = controller.getTenantUnreadAnnouncementCount(tenantHeader);
+
+    assert.equal(typeof result.count, "number");
+    assert.ok(result.count >= 0);
+  });
+
+  it("rejects a landlord from tenant push endpoints", () => {
+    const { controller, landlordHeader } = setup();
+
+    assert.throws(
+      () => controller.getTenantWebPushConfig(landlordHeader),
+      ForbiddenException
+    );
+    assert.throws(
+      () => controller.getTenantUnreadAnnouncementCount(landlordHeader),
+      ForbiddenException
+    );
+  });
+});

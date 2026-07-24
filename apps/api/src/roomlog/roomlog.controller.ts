@@ -33,7 +33,9 @@ import type {
   VendorCatalogSearchFilters,
   VendorEstimateDraftInput,
   VendorEstimateReviewInput,
-  VendorVisitScheduleInput
+  VendorVisitScheduleInput,
+  WebPushSubscriptionDeleteInput,
+  WebPushSubscriptionInput
 } from "@roomlog/types";
 import {
   AddMessagingThreadMessageInput,
@@ -1031,6 +1033,38 @@ export class RoomlogController {
     const user = this.requireRole(authorization, ["TENANT"]);
 
     return this.roomlogService.deleteTenantMessagingThread(user.id, threadId);
+  }
+
+  @Get("tenant/push/vapid-public-key")
+  getTenantWebPushConfig(@Headers("authorization") authorization?: string) {
+    this.requireRole(authorization, ["TENANT"]);
+    return this.roomlogService.getTenantWebPushConfig();
+  }
+
+  @Post("tenant/push/subscriptions")
+  subscribeTenantWebPush(
+    @Headers("authorization") authorization: string | undefined,
+    @Body() body: WebPushSubscriptionInput
+  ) {
+    const user = this.requireRole(authorization, ["TENANT"]);
+    return this.roomlogService.subscribeTenantWebPush(user.id, body);
+  }
+
+  @Delete("tenant/push/subscriptions")
+  unsubscribeTenantWebPush(
+    @Headers("authorization") authorization: string | undefined,
+    @Body() body: WebPushSubscriptionDeleteInput
+  ) {
+    const user = this.requireRole(authorization, ["TENANT"]);
+    return this.roomlogService.unsubscribeTenantWebPush(user.id, body);
+  }
+
+  @Get("tenant/messaging/unread-announcement-count")
+  getTenantUnreadAnnouncementCount(
+    @Headers("authorization") authorization?: string
+  ) {
+    const user = this.requireRole(authorization, ["TENANT"]);
+    return this.roomlogService.getTenantUnreadAnnouncementCount(user.id);
   }
 
   @Get("tenant/messaging/announcements")

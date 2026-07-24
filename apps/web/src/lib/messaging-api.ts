@@ -1,4 +1,9 @@
-import type { Announcement, CreateTenantMessagingThreadInput, Thread } from "@roomlog/types";
+import type {
+  Announcement,
+  CreateTenantMessagingThreadInput,
+  Thread,
+  UnreadAnnouncementCount
+} from "@roomlog/types";
 import { DEMO_ANNOUNCEMENTS, DEMO_THREAD_ID, DEMO_THREADS } from "./demo-messaging";
 import { serverFetch } from "./server-api";
 
@@ -17,6 +22,9 @@ export const tenantMessagingPaths = {
     `/tenant/messaging/announcements/${encodeURIComponent(id)}/read`,
   confirmAnnouncement: (id: string) =>
     `/tenant/messaging/announcements/${encodeURIComponent(id)}/confirm`,
+  pushConfig: () => "/tenant/push/vapid-public-key",
+  pushSubscriptions: () => "/tenant/push/subscriptions",
+  unreadAnnouncementCount: () => "/tenant/messaging/unread-announcement-count",
 };
 
 async function tryFetch<T>(path: string, fallback: T, label: string): Promise<T> {
@@ -83,6 +91,10 @@ export function confirmAnnouncement(id: string): Promise<Announcement> {
   return serverFetch<Announcement>(tenantMessagingPaths.confirmAnnouncement(id), {
     method: "POST",
   });
+}
+
+export function getUnreadAnnouncementCount(): Promise<UnreadAnnouncementCount> {
+  return serverFetch(tenantMessagingPaths.unreadAnnouncementCount());
 }
 
 export { DEMO_ANNOUNCEMENT_ID, DEMO_THREAD_ID };

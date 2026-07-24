@@ -24,9 +24,12 @@ async function forward(
   };
   const init: RequestInit = { method, headers, cache: "no-store" };
 
-  if (method === "POST" || method === "PUT" || method === "PATCH") {
-    headers["Content-Type"] = "application/json";
-    init.body = await request.text();
+  if (method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE") {
+    const body = await request.text();
+    if (body) {
+      headers["Content-Type"] = "application/json";
+      init.body = body;
+    }
   }
 
   const upstream = await fetch(

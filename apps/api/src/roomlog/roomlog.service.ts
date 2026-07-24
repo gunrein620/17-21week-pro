@@ -9,6 +9,7 @@ import {
   NotFoundException,
   OnModuleDestroy,
   Optional,
+  ServiceUnavailableException,
   UnauthorizedException
 } from "@nestjs/common";
 import type {
@@ -33,7 +34,9 @@ import type {
   VendorAccountView,
   VendorActivationClaimResult,
   VendorActivationIssueResult,
-  VendorActivationPreview
+  VendorActivationPreview,
+  WebPushSubscriptionDeleteInput,
+  WebPushSubscriptionInput
 } from "@roomlog/types";
 import {
   billingDateInSeoul,
@@ -9723,6 +9726,31 @@ export class RoomlogService implements OnModuleDestroy {
     const result = this.messaging.sendManagerAnnouncementDraft(managerId, draftId);
     await this.enqueueAnnouncementPush(result.announcementId);
     return result;
+  }
+
+  getTenantWebPushConfig() {
+    return this.webPush?.configView() ?? { enabled: false, publicKey: null };
+  }
+
+  subscribeTenantWebPush(tenantId: string, input: WebPushSubscriptionInput) {
+    if (!this.webPush) {
+      throw new ServiceUnavailableException("앱 푸시가 설정되지 않았습니다.");
+    }
+    return this.webPush.subscribe(tenantId, input);
+  }
+
+  unsubscribeTenantWebPush(
+    tenantId: string,
+    input: WebPushSubscriptionDeleteInput
+  ) {
+    return (
+      this.webPush?.unsubscribe(tenantId, input) ??
+      Promise.resolve({ unsubscribed: false })
+    );
+  }
+
+  getTenantUnreadAnnouncementCount(tenantId: string) {
+    return { count: this.messaging.unreadAnnouncementCount(tenantId) };
   }
 
   private async enqueueAnnouncementPush(announcementId: string): Promise<void> {
