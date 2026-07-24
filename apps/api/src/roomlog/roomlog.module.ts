@@ -71,6 +71,7 @@ import {
   RoomlogTenantComplaintDraftDomain,
   TenantComplaintDraftCleanupWorker
 } from "./services/roomlog-tenant-complaint-draft.domain";
+import { WebPushModule } from "../web-push/web-push.module";
 
 export const VENDOR_COMPLETION_STORAGE = Symbol("VENDOR_COMPLETION_STORAGE");
 
@@ -385,7 +386,7 @@ export async function createRoomlogServiceOptions(
 }
 
 @Module({
-  imports: [RealtimeModule, DomainEventsModule, CreditModule],
+  imports: [RealtimeModule, DomainEventsModule, CreditModule, WebPushModule],
   controllers: [RoomlogController],
   providers: [
     {
