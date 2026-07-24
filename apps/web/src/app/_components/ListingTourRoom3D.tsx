@@ -106,20 +106,6 @@ function serializeFurnitureLayout(furnitures: PlacedFurniture[]): ListingFloorPl
   }));
 }
 
-function readSavedFurnitures(listingId: string) {
-  if (typeof window === "undefined") return null;
-
-  const raw = window.localStorage.getItem(listingTourFurnitureStorageKey(listingId));
-  if (raw === null) return null;
-  const parsed = JSON.parse(raw) as { furnitures?: unknown } | null;
-
-  if (!Array.isArray(parsed?.furnitures)) {
-    throw new Error("저장된 가구 배치 형식이 올바르지 않습니다.");
-  }
-
-  return parsed.furnitures as ListingFloorPlanFurniture[];
-}
-
 function normalizeMitunetListingFurniture(
   furniture: PlacedFurniture,
   mitunetPlan: MitunetFloorPlan | undefined
@@ -181,7 +167,6 @@ export default function ListingTourRoom3D({
   const [pendingFurniture, setPendingFurniture] = useState<PlacedFurniture | null>(null);
   const [furniturePlacementFeedback, setFurniturePlacementFeedback] = useState<Pick<FurniturePlacementResult, "reason" | "valid"> & { mode: FurniturePlacementAttachment["mode"] } | null>(null);
   const [selectedFurnitureId, setSelectedFurnitureId] = useState<string | null>(null);
-  const [hasSavedFurnitureLayout, setHasSavedFurnitureLayout] = useState(false);
   const [saveMessage, setSaveMessage] = useState("가구 배치 편집을 열어 옵션 위치를 확인할 수 있습니다.");
   // 가구 드래그 이동 — 좌클릭을 누른 채 끌면 커서를 따라오고, 떼면 그 자리에 멈춘다(확정은 ✓).
   const [isFurnitureDragging, setIsFurnitureDragging] = useState(false);
@@ -204,7 +189,33 @@ export default function ListingTourRoom3D({
   const lastFurniturePlacementHitRef = useRef<FurniturePlacementHit | null>(null);
   // 기존 포인터 기반 배치를 위한 마지막 바닥점 호환 캐시.
   const lastFurniturePlacementPointRef = useRef<{ x: number; z: number } | null>(null);
+  const previousSimulationOpenRef = useRef(simulationOpen);
   const selectedFurniture = pendingFurniture ?? placedFurnitures.find((furniture) => furniture.id === selectedFurnitureId) ?? null;
+
+  const normalizedFurnitureSeed = useCallback(
+    () =>
+      ((floorPlan?.furnitures ?? []) as unknown as PlacedFurniture[]).map((furniture) =>
+        normalizeMitunetListingFurniture(furniture, floorPlan?.mitunet)
+      ),
+    [floorPlan?.furnitures, floorPlan?.mitunet]
+  );
+
+  const resetFurnitureSession = useCallback((message = "임대인이 설정한 기본 배치로 되돌렸습니다.") => {
+    pendingFurnitureOriginRef.current = null;
+    pendingTenantFurnitureSourceRef.current = null;
+    pendingFurniturePlacementRef.current = null;
+    pendingFurniturePlacedOnceRef.current = false;
+    lastFurniturePlacementHitRef.current = null;
+    lastFurniturePlacementPointRef.current = null;
+    setIsFurnitureDragging(false);
+    setIsPendingFurnitureEditing(false);
+    setPlacedFurnitures(normalizedFurnitureSeed());
+    setPendingFurniture(null);
+    setSelectedFurnitureId(null);
+    setFurniturePlacementFeedback(null);
+    setFurnitureInteractionMode("explore");
+    setSaveMessage(message);
+  }, [normalizedFurnitureSeed]);
 
   useEffect(() => {
     let isActive = true;
@@ -241,21 +252,8 @@ export default function ListingTourRoom3D({
 
     if (!shouldHydrateFurniture) return;
 
-    try {
-      const savedFurnitures = experience === "owner" ? null : readSavedFurnitures(listingId);
-      setPlacedFurnitures(
-        ((savedFurnitures ?? floorPlan?.furnitures ?? []) as unknown as PlacedFurniture[]).map((furniture) =>
-          normalizeMitunetListingFurniture(furniture, floorPlan?.mitunet)
-        )
-      );
-      setHasSavedFurnitureLayout(savedFurnitures !== null);
-      setSaveMessage(savedFurnitures ? "저장된 가구 배치를 불러왔습니다." : "가구 배치 편집을 열어 옵션 위치를 확인할 수 있습니다.");
-    } catch {
-      setPlacedFurnitures((floorPlan?.furnitures ?? []) as unknown as PlacedFurniture[]);
-      // 손상된 값도 사용자가 버튼으로 지울 수 있어야 하므로 복원 동작은 열어 둔다.
-      setHasSavedFurnitureLayout(true);
-      setSaveMessage("저장된 가구 배치를 불러오지 못해 원래 배치를 표시합니다.");
-    }
+    setPlacedFurnitures(normalizedFurnitureSeed());
+    setSaveMessage("가구 배치 편집을 열어 옵션 위치를 확인할 수 있습니다.");
     furnitureHydrationRef.current = { experience, listingId, furnitureSeed };
     pendingFurnitureOriginRef.current = null;
     pendingTenantFurnitureSourceRef.current = null;
@@ -263,7 +261,24 @@ export default function ListingTourRoom3D({
     setIsPendingFurnitureEditing(false);
     setSelectedFurnitureId(null);
     setFurnitureInteractionMode("explore");
-  }, [experience, floorPlan, listingId]);
+  }, [experience, floorPlan, listingId, normalizedFurnitureSeed]);
+
+  useEffect(() => {
+    const wasOpen = previousSimulationOpenRef.current;
+    previousSimulationOpenRef.current = simulationOpen;
+    if (experience === "listing" && wasOpen === true && simulationOpen === false) {
+      resetFurnitureSession("임대인이 설정한 기본 배치로 돌아왔습니다.");
+    }
+  }, [experience, resetFurnitureSession, simulationOpen]);
+
+  useEffect(() => {
+    if (experience !== "listing") return;
+    try {
+      window.localStorage.removeItem(listingTourFurnitureStorageKey(listingId));
+    } catch {
+      // Legacy cleanup is best-effort; rendering never depends on browser storage.
+    }
+  }, [experience, listingId]);
 
   // fetch+필터(meshJobState==="DONE")+401 무음 처리는 FurnitureCatalogPanel과 공유하는 훅으로
   // 옮겼다(tour-viewer도 동일 로직이 필요해서 중복을 걷어냄).
@@ -671,25 +686,9 @@ export default function ListingTourRoom3D({
   }
 
   function saveFurnitureLayout(destination: OwnerFurnitureSaveDestination = "listing") {
-    if (experience === "owner") {
-      onOwnerFurnitureSave?.(serializeFurnitureLayout(confirmedFurnituresForOwnerSave()), destination);
-      setSaveMessage("등록용 가구 배치를 저장했습니다.");
-      return;
-    }
-    let payload: string;
-
-    try {
-      payload = JSON.stringify({
-        savedAt: Date.now(),
-        furnitures: serializeFurnitureLayout(placedFurnitures)
-      });
-      window.localStorage.setItem(listingTourFurnitureStorageKey(listingId), payload);
-      setHasSavedFurnitureLayout(true);
-      setSaveMessage("이 브라우저에 가구 배치를 저장했습니다. 1인칭 투어에도 반영돼요.");
-    } catch {
-      setSaveMessage("저장 공간 문제로 가구 배치를 저장하지 못했습니다.");
-      return;
-    }
+    if (experience !== "owner") return;
+    onOwnerFurnitureSave?.(serializeFurnitureLayout(confirmedFurnituresForOwnerSave()), destination);
+    setSaveMessage("등록용 가구 배치를 저장했습니다.");
   }
 
   useEffect(() => {
@@ -702,27 +701,6 @@ export default function ListingTourRoom3D({
       }
     };
   });
-
-  function resetFurnitureLayout() {
-    // dev(origin/dev)도 같은 되돌리기를 독립 구현했다. 키는 이쪽(listingId 기반)을 쓴다 —
-    // 도면 지문 키는 비슷한 도면끼리 충돌해 매물 간 가구가 새는 원인이었다(229936e4).
-    // dev의 setIsPendingFurnitureEditing(false)는 편집 상태가 되돌린 뒤에도 남지 않게 함께 살린다.
-    try {
-      window.localStorage.removeItem(listingTourFurnitureStorageKey(listingId));
-      pendingFurnitureOriginRef.current = null;
-      pendingTenantFurnitureSourceRef.current = null;
-      pendingFurniturePlacedOnceRef.current = false;
-      setIsPendingFurnitureEditing(false);
-      setPlacedFurnitures((floorPlan?.furnitures ?? []) as unknown as PlacedFurniture[]);
-      setPendingFurniture(null);
-      setSelectedFurnitureId(null);
-      setFurnitureInteractionMode("explore");
-      setHasSavedFurnitureLayout(false);
-      setSaveMessage("임대인이 놓은 원래 배치로 되돌렸습니다.");
-    } catch {
-      setSaveMessage("저장된 가구 배치를 지우지 못했습니다. 잠시 후 다시 시도해 주세요.");
-    }
-  }
 
   return (
     <div
@@ -864,10 +842,12 @@ export default function ListingTourRoom3D({
                 가구를 놓거나 배치된 가구를 클릭해 끌어서 옮기고, 가구 위 버튼으로 ✓확정·⟳회전·✕취소·🗑삭제하세요.
               </p> : null}
               <div className="listing-tour-furniture-actions">
-                <button onClick={() => saveFurnitureLayout()} type="button">
-                  {experience === "owner" ? "3D 도면 저장하기" : "저장"}
-                </button>
-                <button disabled={!hasSavedFurnitureLayout} onClick={resetFurnitureLayout} type="button">
+                {experience === "owner" ? (
+                  <button onClick={() => saveFurnitureLayout()} type="button">
+                    3D 도면 저장하기
+                  </button>
+                ) : null}
+                <button onClick={() => resetFurnitureSession()} type="button">
                   원래 배치로 되돌리기
                 </button>
               </div>
