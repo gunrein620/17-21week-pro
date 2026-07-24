@@ -92,41 +92,45 @@ export class WebPushWorker implements OnModuleInit, OnModuleDestroy {
       new Date(now.getTime() + LEASE_MS)
     );
 
-    for (const delivery of deliveries) {
-      try {
-        await this.sender!.send(delivery.subscription, delivery.payload);
-        await this.repository.markDelivered(
-          delivery.id,
-          delivery.lockToken,
-          this.clock()
-        );
-      } catch (error) {
-        const status = responseStatus(error);
-        const message = safeError(error).slice(0, 2_000);
-        if (status === 404 || status === 410) {
-          await this.repository.disableExpiredSubscription(
-            delivery.subscription.id,
-            delivery.id,
-            delivery.lockToken,
-            message
-          );
-        } else if (isTransient(error) && delivery.attemptCount < MAX_ATTEMPTS) {
-          await this.repository.reschedule(
-            delivery.id,
-            delivery.lockToken,
-            new Date(this.clock().getTime() + retryDelay(delivery.attemptCount)),
-            message
-          );
-        } else {
-          await this.repository.markFailed(
-            delivery.id,
-            delivery.lockToken,
-            message
-          );
-        }
-      }
-    }
+    await Promise.all(deliveries.map((delivery) => this.deliver(delivery)));
 
     return deliveries.length;
+  }
+
+  private async deliver(
+    delivery: Awaited<ReturnType<WebPushRepository["claimPending"]>>[number]
+  ): Promise<void> {
+    try {
+      await this.sender!.send(delivery.subscription, delivery.payload);
+      await this.repository.markDelivered(
+        delivery.id,
+        delivery.lockToken,
+        this.clock()
+      );
+    } catch (error) {
+      const status = responseStatus(error);
+      const message = safeError(error).slice(0, 2_000);
+      if (status === 404 || status === 410) {
+        await this.repository.disableExpiredSubscription(
+          delivery.subscription.id,
+          delivery.id,
+          delivery.lockToken,
+          message
+        );
+      } else if (isTransient(error) && delivery.attemptCount < MAX_ATTEMPTS) {
+        await this.repository.reschedule(
+          delivery.id,
+          delivery.lockToken,
+          new Date(this.clock().getTime() + retryDelay(delivery.attemptCount)),
+          message
+        );
+      } else {
+        await this.repository.markFailed(
+          delivery.id,
+          delivery.lockToken,
+          message
+        );
+      }
+    }
   }
 }

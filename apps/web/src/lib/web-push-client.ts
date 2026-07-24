@@ -41,6 +41,22 @@ export async function fetchWebPushConfig(): Promise<WebPushPublicConfig> {
   return (await response.json()) as WebPushPublicConfig;
 }
 
+async function savePushSubscription(
+  subscription: PushSubscription
+): Promise<Response> {
+  const serialized = subscription.toJSON();
+  return fetch("/api/tenant/push/subscriptions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      endpoint: subscription.endpoint,
+      expirationTime: subscription.expirationTime,
+      keys: serialized.keys,
+      userAgent: navigator.userAgent
+    })
+  });
+}
+
 export async function subscribeToWebPush(
   publicKey: string
 ): Promise<PushSubscription> {
@@ -55,27 +71,22 @@ export async function subscribeToWebPush(
 
   const registration = await navigator.serviceWorker.ready;
   const existing = await registration.pushManager.getSubscription();
-  const subscription =
+  let subscription =
     existing ??
     (await registration.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: urlBase64ToUint8Array(publicKey)
     }));
-  const serialized = subscription.toJSON();
-
-  requireOk(
-    await fetch("/api/tenant/push/subscriptions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        endpoint: subscription.endpoint,
-        expirationTime: subscription.expirationTime,
-        keys: serialized.keys,
-        userAgent: navigator.userAgent
-      })
-    }),
-    "앱 푸시 구독을 저장하지 못했습니다."
-  );
+  let response = await savePushSubscription(subscription);
+  if (response.status === 409 && existing) {
+    await existing.unsubscribe();
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey)
+    });
+    response = await savePushSubscription(subscription);
+  }
+  requireOk(response, "앱 푸시 구독을 저장하지 못했습니다.");
 
   return subscription;
 }

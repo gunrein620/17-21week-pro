@@ -10,6 +10,7 @@ import type {
   ClaimedWebPushDelivery,
   WebPushRepository
 } from "./web-push.repository";
+import { WebPushSubscriptionOwnershipError } from "./web-push.repository";
 
 export class PrismaWebPushRepository implements WebPushRepository {
   private readonly prisma: PrismaClient;
@@ -21,7 +22,7 @@ export class PrismaWebPushRepository implements WebPushRepository {
   }
 
   async upsertSubscription(userId: string, input: WebPushSubscriptionInput): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+    const ownershipConflict = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
         SELECT 1 AS "locked"
         FROM (SELECT pg_advisory_xact_lock(hashtext(${input.endpoint}))) AS acquired
@@ -41,6 +42,11 @@ export class PrismaWebPushRepository implements WebPushRepository {
             leaseExpiresAt: null
           }
         });
+        await tx.webPushSubscription.update({
+          where: { id: existing.id },
+          data: { enabled: false }
+        });
+        return true;
       }
 
       await tx.webPushSubscription.upsert({
@@ -66,7 +72,9 @@ export class PrismaWebPushRepository implements WebPushRepository {
           lastSeenAt: new Date()
         }
       });
+      return false;
     });
+    if (ownershipConflict) throw new WebPushSubscriptionOwnershipError();
   }
 
   async disableSubscription(userId: string, endpoint: string): Promise<boolean> {

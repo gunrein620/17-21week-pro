@@ -10,6 +10,7 @@ import type {
   WebPushSubscriptionInput
 } from "@roomlog/types";
 import { PrismaWebPushRepository } from "./prisma-web-push.repository";
+import { WebPushSubscriptionOwnershipError } from "./web-push.repository";
 
 const databaseUrl = process.env.ROOMLOG_TEST_DATABASE_URL;
 const createdUserIds: string[] = [];
@@ -148,7 +149,10 @@ describe("PrismaWebPushRepository", () => {
 
       await repository.upsertSubscription(firstTenantId, input);
       assert.equal(await repository.enqueue([target(firstTenantId, "mann-private")]), 1);
-      await repository.upsertSubscription(secondTenantId, input);
+      await assert.rejects(
+        () => repository.upsertSubscription(secondTenantId, input),
+        WebPushSubscriptionOwnershipError
+      );
 
       assert.equal(
         (
@@ -159,6 +163,10 @@ describe("PrismaWebPushRepository", () => {
           )
         ).length,
         0
+      );
+      await repository.upsertSubscription(
+        secondTenantId,
+        subscription("shared-device-recreated")
       );
       assert.equal(await repository.enqueue([target(secondTenantId, "mann-second")]), 1);
     }

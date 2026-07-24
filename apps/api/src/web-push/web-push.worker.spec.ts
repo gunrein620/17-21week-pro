@@ -9,10 +9,10 @@ import { WebPushWorker } from "./web-push.worker";
 
 const NOW = new Date("2026-07-24T00:00:00.000Z");
 
-function delivery(attemptCount = 1): ClaimedWebPushDelivery {
+function delivery(attemptCount = 1, suffix = "1"): ClaimedWebPushDelivery {
   return {
-    id: "delivery-1",
-    lockToken: "lock-1",
+    id: `delivery-${suffix}`,
+    lockToken: `lock-${suffix}`,
     attemptCount,
     payload: {
       type: "announcement",
@@ -25,7 +25,7 @@ function delivery(attemptCount = 1): ClaimedWebPushDelivery {
       sentAt: NOW.toISOString()
     },
     subscription: {
-      id: "subscription-1",
+      id: `subscription-${suffix}`,
       endpoint: "https://push.example/subscription-secret",
       expirationTime: null,
       keys: { p256dh: "p256dh-secret", auth: "auth-secret" }
@@ -125,5 +125,28 @@ describe("WebPushWorker", () => {
       repository.rescheduled[0].error,
       /subscription-secret|p256dh-secret|auth-secret/
     );
+  });
+
+  it("starts every claimed send concurrently within the shared lease", async () => {
+    const repository = new FakeRepository();
+    repository.claimed = [delivery(1, "1"), delivery(1, "2")];
+    const started: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sender: WebPushSender = {
+      async send(subscription) {
+        started.push(subscription.id);
+        await gate;
+      }
+    };
+    const worker = new WebPushWorker(repository, sender, () => NOW);
+
+    const draining = worker.dispatchPending();
+    await Promise.resolve();
+    assert.deepEqual(started, ["subscription-1", "subscription-2"]);
+    release();
+    assert.equal(await draining, 2);
   });
 });

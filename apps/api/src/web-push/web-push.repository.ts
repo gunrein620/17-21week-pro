@@ -6,6 +6,13 @@ import type {
 
 export const WEB_PUSH_REPOSITORY = Symbol("WEB_PUSH_REPOSITORY");
 
+export class WebPushSubscriptionOwnershipError extends Error {
+  constructor() {
+    super("Web Push endpoint belongs to another user.");
+    this.name = "WebPushSubscriptionOwnershipError";
+  }
+}
+
 export interface ClaimedWebPushDelivery {
   id: string;
   lockToken: string;

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ServiceUnavailableException
 } from "@nestjs/common";
 import type {
@@ -9,6 +10,7 @@ import type {
   WebPushSubscriptionInput
 } from "@roomlog/types";
 import type { WebPushRepository } from "./web-push.repository";
+import { WebPushSubscriptionOwnershipError } from "./web-push.repository";
 import type { WebPushConfig } from "./web-push.sender";
 
 export const WEB_PUSH_COORDINATOR = Symbol("WEB_PUSH_COORDINATOR");
@@ -48,7 +50,16 @@ export class WebPushCoordinator {
       throw new BadRequestException("푸시 구독 정보가 올바르지 않습니다.");
     }
 
-    await this.repository.upsertSubscription(userId, input);
+    try {
+      await this.repository.upsertSubscription(userId, input);
+    } catch (error) {
+      if (error instanceof WebPushSubscriptionOwnershipError) {
+        throw new ConflictException(
+          "다른 계정의 푸시 구독을 해제한 뒤 다시 등록해 주세요."
+        );
+      }
+      throw error;
+    }
     return { subscribed: true };
   }
 

@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { describe, it } from "node:test";
 import {
   BadRequestException,
+  ConflictException,
   ServiceUnavailableException
 } from "@nestjs/common";
 import type {
@@ -12,6 +13,7 @@ import type {
   ClaimedWebPushDelivery,
   WebPushRepository
 } from "./web-push.repository";
+import { WebPushSubscriptionOwnershipError } from "./web-push.repository";
 import type { WebPushConfig } from "./web-push.sender";
 import { WebPushCoordinator } from "./web-push.coordinator";
 
@@ -101,5 +103,18 @@ describe("WebPushCoordinator", () => {
       userId: "tenant-demo",
       endpoint: input().endpoint
     }]);
+  });
+
+  it("requires a new browser endpoint when another account owns the subscription", async () => {
+    const repository = new FakeRepository();
+    repository.upsertSubscription = async () => {
+      throw new WebPushSubscriptionOwnershipError();
+    };
+    const coordinator = new WebPushCoordinator(repository, config);
+
+    await assert.rejects(
+      () => coordinator.subscribe("tenant-demo", input()),
+      ConflictException
+    );
   });
 });
