@@ -3963,6 +3963,132 @@ describe("RoomlogService", () => {
     }
   });
 
+  it("never opens the request form for questions that merely say 보여줘 or 보내줘", async () => {
+    const originalApiKey = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    const service = new RoomlogService();
+    const { session } = service.createIntakeSession("tenant-demo", { roomId: "room-301" });
+
+    // 실제 음성 세션에서 신규 요청서를 3번 띄운 발화들이다.
+    const nonFilingTurns = [
+      "천장에서 물 새는 거 집주인한테 문의 보내줘.",
+      "돈 얼마 내야 되는지 말해 보여줘봐.",
+      "이것도 그런가?",
+      "색은 나쁘네요, 보여줘."
+    ];
+
+    try {
+      for (const messageText of nonFilingTurns) {
+        const reply = await service.sendIntakeMessage("tenant-demo", session.id, {
+          messageText,
+          inputMode: "CHAT"
+        });
+
+        assert.equal(
+          reply.session.draft.filingIntent,
+          false,
+          `접수 폼이 뜨면 안 되는 발화: ${messageText}`
+        );
+      }
+    } finally {
+      if (originalApiKey) {
+        process.env.OPENAI_API_KEY = originalApiKey;
+      } else {
+        delete process.env.OPENAI_API_KEY;
+      }
+    }
+  });
+
+  it("keeps the server as the only authority on opening the request form", async () => {
+    const originalApiKey = process.env.OPENAI_API_KEY;
+    const originalFetch = globalThis.fetch;
+    process.env.OPENAI_API_KEY = "test-key";
+    const service = new RoomlogService();
+    const { session } = service.createIntakeSession("tenant-demo", { roomId: "room-301" });
+
+    // 모델이 filingIntent를 true로 우겨도 서버 판정이 이긴다.
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          output_text: JSON.stringify({
+            assistantMessage: "집주인에게 보낼 문구를 정리해 드릴게요.",
+            draft: { filingIntent: true, title: "천장 누수", summary: "천장에서 물이 샙니다." }
+          })
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )) as unknown as typeof globalThis.fetch;
+
+    try {
+      const reply = await service.sendIntakeMessage("tenant-demo", session.id, {
+        messageText: "천장에서 물 새는 거 집주인한테 문의 보내줘.",
+        inputMode: "CHAT"
+      });
+
+      assert.equal(reply.session.draft.filingIntent, false);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalApiKey) {
+        process.env.OPENAI_API_KEY = originalApiKey;
+      } else {
+        delete process.env.OPENAI_API_KEY;
+      }
+    }
+  });
+
+  it("gives the same safety guidance only once per intake thread", async () => {
+    const originalApiKey = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    const service = new RoomlogService();
+    const { session } = service.createIntakeSession("tenant-demo", { roomId: "room-301" });
+
+    try {
+      const first = await service.sendIntakeMessage("tenant-demo", session.id, {
+        messageText: "301호 천장에서 물이 계속 떨어져요.",
+        inputMode: "CHAT"
+      });
+
+      assert.match(first.assistantMessage.messageText, /전기 설비|만지지 말/);
+
+      // 이후 턴(납부 질문 등)에 같은 안전 안내가 다시 붙으면 안 된다.
+      const second = await service.sendIntakeMessage("tenant-demo", session.id, {
+        messageText: "돈 얼마 내야 되는지 알려줘.",
+        inputMode: "CHAT"
+      });
+
+      assert.doesNotMatch(second.assistantMessage.messageText, /전기 설비 근처로 번지면/);
+    } finally {
+      if (originalApiKey) {
+        process.env.OPENAI_API_KEY = originalApiKey;
+      } else {
+        delete process.env.OPENAI_API_KEY;
+      }
+    }
+  });
+
+  it("skips safety guidance when the tenant denies the risk", async () => {
+    const originalApiKey = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    const service = new RoomlogService();
+    const { session } = service.createIntakeSession("tenant-demo", { roomId: "room-301" });
+
+    try {
+      const reply = await service.sendIntakeMessage("tenant-demo", session.id, {
+        messageText:
+          "301호 화장실 수전이 헐거워졌어요. 전기나 가스 같은 위험은 없습니다. 어제부터 그렇습니다.",
+        inputMode: "CHAT"
+      });
+
+      // 위험을 부정했는데 가스 누출 안내가 붙으면 안 된다.
+      assert.doesNotMatch(reply.assistantMessage.messageText, /환기|불꽃|119/);
+    } finally {
+      if (originalApiKey) {
+        process.env.OPENAI_API_KEY = originalApiKey;
+      } else {
+        delete process.env.OPENAI_API_KEY;
+      }
+    }
+  });
+
   it("asks each intake question only once even when the tenant skips the answer", async () => {
     const originalApiKey = process.env.OPENAI_API_KEY;
     delete process.env.OPENAI_API_KEY;

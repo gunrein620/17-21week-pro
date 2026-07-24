@@ -1498,6 +1498,13 @@ export default function TenantMyPage({
     const draft = ai.draftForRequest;
     if (!draft) return;
 
+    // 요청서를 이미 열어둔 상태면 새 초안으로 덮어쓰지 않는다 — 세입자가 폼에
+    // 입력하던 내용이 대화 한 턴에 통째로 날아가기 때문이다.
+    if (isRequestSheetOpen) {
+      ai.consumeDraftForRequest();
+      return;
+    }
+
     const isDefect = draft.category === "하자" || /누수|곰팡이|벽지|바닥|에어컨|보일러|도어락/.test(
       draft.detailCategory ?? ""
     );
@@ -1515,7 +1522,7 @@ export default function TenantMyPage({
     setIsRequestSheetOpen(true);
     markTenantAiDraftFormOpen(true);
     ai.consumeDraftForRequest();
-  }, [ai.draftForRequest]);
+  }, [ai.draftForRequest, isRequestSheetOpen]);
 
   const closeRequestSheet = (resetDraft = false) => {
     markTenantAiDraftFormOpen(false);

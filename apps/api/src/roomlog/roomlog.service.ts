@@ -11969,13 +11969,25 @@ export class RoomlogService implements OnModuleDestroy {
 
   // "초안 작성해줘", "요청서 띄워줘", "내가 적을게"처럼 접수 폼을 지금 달라는 요청.
   // 접수 확정 요청은 아니지만 화면에 초안을 넘겨야 하는 턴이라 filingIntent와 같이 취급한다.
+  //
+  // ⚠️ 여기서 폼이 뜨므로 오탐 비용이 크다. "보여줘", "작성해줘" 같은 맨동사는 절대 넣지 말 것 —
+  // "돈 얼마 내야 되는지 보여줘"처럼 일반 질문에도 붙어 매 턴 신규 요청서가 뜬다(실사고).
+  // 반드시 초안/요청서를 가리키는 목적어가 함께 있거나, 폼을 지칭하는 표현이어야 한다.
   private detectDraftRequestIntent(text: string) {
     const compact = text.replace(/\s+/g, "");
-    if (/(초안|요청서|접수서|신청서|양식)/.test(compact)) return true;
 
-    return /(띄워|보여|작성|정리|적어|만들어)(줘|주세요|주실|주시|줄래|줄수|드릴|봐)|내가(적을게|쓸게|채울게|작성할게)/.test(
-      compact
-    );
+    if (
+      /(초안|요청서|접수서|신청서)/.test(compact) &&
+      /(띄워|보여|작성|정리|적어|만들|올려|넣어|해줘|해주세요|줘|줄래)/.test(compact)
+    ) {
+      return true;
+    }
+
+    // "띄워줘"는 화면에 폼을 올려달라는 뜻으로만 쓰인다(≠ 보여줘).
+    if (/(띄워|띄어)(줘|주세요|주실|주시|줄래|봐)/.test(compact)) return true;
+
+    // 남은 질문을 건너뛰고 폼에서 직접 쓰겠다는 표현.
+    return /내가(적을게|적을께|쓸게|쓸께|채울게|작성할게|입력할게)/.test(compact);
   }
 
   private nextQuestionsForDraft(input: {
@@ -12371,7 +12383,7 @@ export class RoomlogService implements OnModuleDestroy {
 
   // 로컬 폴백/보정용 답변 — 핵심 요약 한 줄, 안전 안내, 질문 최대 2개만 담아 짧게 유지한다.
   private composeAssistantReply(draft: IntakeDraft, session?: IntakeSession) {
-    const safetyLines = this.safetyGuidance(this.tenantThreadText(session), draft);
+    const safetyLines = this.undeliveredSafetyGuidance(session, draft);
     const needsPhoto =
       draft.photoRequested ||
       draft.photoAnalysis.comparisonStatus === "추가 사진 필요" ||
@@ -12457,7 +12469,7 @@ export class RoomlogService implements OnModuleDestroy {
       return this.composeAssistantReply(draft, session);
     }
 
-    const safetyLines = this.safetyGuidance(this.tenantThreadText(session), draft);
+    const safetyLines = this.undeliveredSafetyGuidance(session, draft);
     const lacksSafety =
       safetyLines.length > 0 &&
       !/(안전|전기|콘센트|스위치|가스|환기|불꽃|만지지|119|문이)/.test(generated);
@@ -12495,7 +12507,7 @@ export class RoomlogService implements OnModuleDestroy {
       "- 응답은 세입자에게 보낼 assistantMessage와 접수 초안 draft를 JSON으로만 반환합니다.",
       "- draft.readyToFinalize는 증상, 위치, 방문 가능 시간 또는 후속 안내가 충분할 때만 true입니다.",
       "- 긴급도(priority)와 안전 위험 여부는 세입자에게 묻지 않습니다. 대화 내용으로 시스템이 알아서 판단하는 값이니 질문도, 확인 요청도 하지 않습니다.",
-      "- draft.filingIntent는 가장 최근 세입자 메시지에서 접수를 요청했거나('민원 넣어줘', '접수해 주세요'), 접수 초안·요청서를 지금 달라고 했을 때('초안 작성해줘', '요청서 띄워줘', '내가 적을게') true입니다. 문제를 설명하기만 했거나, 그 요청이 이전 턴에만 있었다면 false입니다.",
+      "- draft.filingIntent는 시스템이 세입자 발화로 직접 판정하므로 모델 값은 무시됩니다. 접수 폼을 열지 말지 스스로 정하려 하지 말고, 대화 내용에만 집중하세요.",
       "- filingIntent가 true인 턴에는 화면에 접수 폼이 열리고 세입자가 직접 수정·전송합니다. 그 턴에는 추가 질문을 하지 말고, 정보가 부족해도 아는 내용으로 초안을 채운 뒤 '화면에 초안을 띄웠어요. 수정해서 보내기를 눌러주세요'라고 안내합니다. readyToFinalize는 true로 둡니다.",
       "- 초안에 긴급도는 적지 않습니다.",
       "- 세입자가 '승인', '진행해', '접수해줘'처럼 짧게 동의한 턴에만 시스템이 자동 접수합니다. 그 턴에는 접수를 진행했다고 안내합니다.",
@@ -12769,10 +12781,10 @@ export class RoomlogService implements OnModuleDestroy {
         typeof generated.readyToFinalize === "boolean"
           ? generated.readyToFinalize
           : fallback.readyToFinalize,
-      filingIntent:
-        typeof generated.filingIntent === "boolean"
-          ? generated.filingIntent
-          : fallback.filingIntent,
+      // filingIntent는 모델 값을 쓰지 않는다. 이 값이 true면 화면에 신규 요청서가 뜨는데,
+      // 모델은 "집주인한테 문의 보내줘", "얼마인지 보여줘" 같은 말도 접수 요청으로 판단해
+      // 매 턴 폼을 띄웠다(실사고). 폼을 여는 조건은 서버 규칙으로만 결정한다.
+      filingIntent: fallback.filingIntent,
       location: generated.location?.trim() || fallback.location,
       occurredAt: generated.occurredAt?.trim() || fallback.occurredAt,
       availableTimes: generated.availableTimes?.trim() || fallback.availableTimes,
@@ -12864,8 +12876,33 @@ export class RoomlogService implements OnModuleDestroy {
     return items.length ? items.map((item) => item.trim()) : fallback;
   }
 
-  private safetyGuidance(text: string, draft: IntakeDraft) {
+  // 세입자가 위험을 부정한 절("전기나 가스 같은 위험은 없습니다")은 위험 언급으로 세지 않는다.
+  // 키워드만 보면 부정문에도 가스 누출 안내 2줄이 그대로 붙는다.
+  private affirmedRiskText(text: string) {
+    return text
+      .split(/[.!?。\n,·]/)
+      .filter((clause) => !/(없|아니|괜찮|이상\s*무|문제\s*없)/.test(clause))
+      .join(" ");
+  }
+
+  // 안전 안내는 스레드에서 한 번만 한다. 위험 키워드는 대화 전체 텍스트로 판정되므로
+  // 그대로 두면 누수 얘기를 한 번 꺼낸 뒤 납부·잡담 턴에도 같은 안내가 매번 덧붙는다.
+  private undeliveredSafetyGuidance(session: IntakeSession | undefined, draft: IntakeDraft) {
+    const lines = this.safetyGuidance(this.tenantThreadText(session), draft);
+
+    if (!session) return lines;
+
+    const alreadySaid = session.messages
+      .filter((message) => message.sender === "AI_ASSISTANT")
+      .map((message) => [message.messageText, message.transcriptText].filter(Boolean).join(" "))
+      .join(" ");
+
+    return lines.filter((line) => !alreadySaid.includes(line.slice(0, 20)));
+  }
+
+  private safetyGuidance(rawText: string, draft: IntakeDraft) {
     const lines: string[] = [];
+    const text = this.affirmedRiskText(rawText);
 
     if (/(가스|가스 냄새|gas)/i.test(text)) {
       lines.push(
