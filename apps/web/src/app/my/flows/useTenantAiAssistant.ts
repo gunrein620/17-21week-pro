@@ -164,15 +164,14 @@ export function useTenantAiAssistant({
       // 접수 폼은 세입자가 이번 발화로 접수를 요청했을 때만 띄운다. 초안 자체는
       // 계약·납부 같은 일반 질문 턴에도 항상 만들어지므로 초안 존재 여부로 열면
       // 모든 답변마다 신규 요청서가 뜬다.
+      appendMessage("assistant", result.assistantMessage.messageText);
       if (
         result.session.draft.filingIntent &&
         result.session.draft.title.trim() &&
         result.session.draft.summary.trim()
       ) {
         setTenantAiDraftForRequest(result.session.draft);
-        return true;
       }
-      appendMessage("assistant", result.assistantMessage.messageText);
       return true;
     } catch (error) {
       appendError(error, "AI 응답을 받지 못했습니다.");

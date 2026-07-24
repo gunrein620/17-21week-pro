@@ -189,6 +189,7 @@ import {
   IntakeDraft,
   IntakeMessage,
   IntakeSession,
+  IntakeQuestionTopic,
   IntakeSlot,
   IntakeSlotKey,
   IntakeThreadSummary,
@@ -11884,7 +11885,8 @@ export class RoomlogService implements OnModuleDestroy {
       photoRequested,
       location,
       availableTimes,
-      duplicateCandidates
+      duplicateCandidates,
+      askedText: this.assistantAskedText(session)
     });
     const intakeSlots = this.buildIntakeSlots({
       text,
@@ -11947,7 +11949,9 @@ export class RoomlogService implements OnModuleDestroy {
       requiredInfo,
       photoRequested,
       readyToFinalize: requiredInfo.length === 0,
-      filingIntent: this.detectFilingIntent(latestTenantText),
+      filingIntent:
+        this.detectFilingIntent(latestTenantText) ||
+        this.detectDraftRequestIntent(latestTenantText),
       location,
       occurredAt,
       availableTimes,
@@ -11963,6 +11967,17 @@ export class RoomlogService implements OnModuleDestroy {
     );
   }
 
+  // "초안 작성해줘", "요청서 띄워줘", "내가 적을게"처럼 접수 폼을 지금 달라는 요청.
+  // 접수 확정 요청은 아니지만 화면에 초안을 넘겨야 하는 턴이라 filingIntent와 같이 취급한다.
+  private detectDraftRequestIntent(text: string) {
+    const compact = text.replace(/\s+/g, "");
+    if (/(초안|요청서|접수서|신청서|양식)/.test(compact)) return true;
+
+    return /(띄워|보여|작성|정리|적어|만들어)(줘|주세요|주실|주시|줄래|줄수|드릴|봐)|내가(적을게|쓸게|채울게|작성할게)/.test(
+      compact
+    );
+  }
+
   private nextQuestionsForDraft(input: {
     text: string;
     category: IntakeDraft["category"];
@@ -11973,21 +11988,31 @@ export class RoomlogService implements OnModuleDestroy {
     location?: string;
     availableTimes?: string;
     duplicateCandidates: DuplicateTicketCandidate[];
+    askedText?: string;
   }) {
-    const questions: string[] = [];
+    const questions: { topic: IntakeQuestionTopic; text: string }[] = [];
     const occurrenceInfo = this.detectOccurrenceInfo(input.text);
 
     if (!input.location) {
-      questions.push("문제가 보이는 정확한 공간과 부위를 알려주실 수 있나요?");
+      questions.push({
+        topic: "location",
+        text: "문제가 보이는 정확한 공간과 부위를 알려주실 수 있나요?"
+      });
     }
 
     if (
       input.priority === 1 &&
       /(누수|천장|물이|침수|바닥)/.test(`${input.text} ${input.detailCategory}`)
     ) {
-      questions.push("물이 지금도 떨어지고 있나요, 전기 콘센트나 조명 근처로 번졌나요?");
+      questions.push({
+        topic: "spread",
+        text: "물이 지금도 떨어지고 있나요, 전기 콘센트나 조명 근처로 번졌나요?"
+      });
     } else if (!occurrenceInfo && input.category === "하자") {
-      questions.push("언제부터 시작됐고 지금도 같은 증상이 계속되고 있나요?");
+      questions.push({
+        topic: "occurrence",
+        text: "언제부터 시작됐고 지금도 같은 증상이 계속되고 있나요?"
+      });
     }
 
     // 안전 위험 여부는 먼저 캐묻지 않는다 — 세입자가 직접 말한 위험만 safetyGuidance로 다룬다.
@@ -11998,22 +12023,72 @@ export class RoomlogService implements OnModuleDestroy {
       !input.hasPhoto &&
       (input.photoRequested || ["누수", "곰팡이", "벽지", "바닥", "에어컨"].includes(input.detailCategory))
     ) {
-      questions.push("문제 부위 근접 사진 1장과 공간 전체가 보이는 사진 1장을 올려주실 수 있나요?");
+      questions.push({
+        topic: "photo",
+        text: "문제 부위 근접 사진 1장과 공간 전체가 보이는 사진 1장을 올려주실 수 있나요?"
+      });
     }
 
     if (!input.availableTimes && input.category === "하자") {
-      questions.push("관리자나 업체가 확인할 수 있는 방문 가능 시간대가 언제인가요?");
+      questions.push({
+        topic: "visitTime",
+        text: "관리자나 업체가 확인할 수 있는 방문 가능 시간대가 언제인가요?"
+      });
     }
 
     if (input.duplicateCandidates.length) {
-      questions.push("같은 문제라면 기존 티켓에 추가할까요, 별도 문제라 새 티켓으로 접수할까요?");
+      questions.push({
+        topic: "duplicate",
+        text: "같은 문제라면 기존 티켓에 추가할까요, 별도 문제라 새 티켓으로 접수할까요?"
+      });
     }
 
     if (questions.length === 0 && input.category !== "하자") {
-      questions.push("확인받고 싶은 핵심 내용이나 관련 문서/사진이 있으면 함께 알려주세요.");
+      questions.push({
+        topic: "generic",
+        text: "확인받고 싶은 핵심 내용이나 관련 문서/사진이 있으면 함께 알려주세요."
+      });
     }
 
-    return questions.slice(0, 3);
+    // 이미 물어본 항목은 답을 못 받았어도 다시 묻지 않는다 — 세입자가 답을 건너뛰면
+    // 매 턴 같은 질문(방문 시간·발생 시점)이 되살아나 대화가 제자리를 돈다.
+    return questions
+      .filter((question) => !this.questionTopicAlreadyAsked(question.topic, input.askedText))
+      .map((question) => question.text)
+      .slice(0, 3);
+  }
+
+  private questionTopicAlreadyAsked(topic: IntakeQuestionTopic, askedText?: string) {
+    const asked = askedText?.trim();
+    if (!asked) return false;
+
+    const patterns: Record<IntakeQuestionTopic, RegExp> = {
+      location: /어느 공간|어떤 부위|정확한 공간|어디(에|서|인)/,
+      spread: /번졌|떨어지고 있/,
+      occurrence: /언제부터|언제 시작|시작됐|시작되었/,
+      photo: /사진/,
+      visitTime: /방문 가능|방문할 수 있|방문 시간|방문이 가능|시간대/,
+      duplicate: /기존 티켓|같은 문제/,
+      generic: /핵심 내용/
+    };
+
+    return patterns[topic].test(asked);
+  }
+
+  // 지금까지 AI가 세입자에게 실제로 물어본 말 — 질문 중복 판정 근거.
+  // 세입자 첫 발화 이전의 안내 인사말("위치, 언제부터, 방문 가능 시간을 알려주세요")은 제외한다.
+  // 그건 특정 질문이 아니라 작성 가이드라서, 포함하면 첫 턴부터 모든 질문이 지워진다.
+  private assistantAskedText(session: IntakeSession) {
+    const firstTenantIndex = session.messages.findIndex(
+      (message) => message.sender === "TENANT"
+    );
+    if (firstTenantIndex < 0) return "";
+
+    return session.messages
+      .slice(firstTenantIndex)
+      .filter((message) => message.sender === "AI_ASSISTANT")
+      .map((message) => [message.messageText, message.transcriptText].filter(Boolean).join(" "))
+      .join(" ");
   }
 
   private tenantGuidanceForDraft(input: {
@@ -12316,6 +12391,20 @@ export class RoomlogService implements OnModuleDestroy {
       ? `비슷한 기존 접수(${draft.duplicateCandidates[0].title})가 있어 관리자 확인 시 함께 참고됩니다.`
       : "";
 
+    // 접수(또는 초안) 요청 턴 = 화면에 접수 폼이 열리는 턴이다. 이때 더 캐묻지 않고
+    // 화면에서 수정·전송하라고 넘긴다 — 남은 정보는 폼에서 직접 채우는 게 빠르다.
+    if (draft.filingIntent) {
+      return [
+        `화면에 접수 초안을 띄웠어요. ${draft.summary}`,
+        `(${summaryLine})`,
+        ...safetyLines.map((line) => `- ${line}`),
+        duplicateLine,
+        "내용을 확인하고 필요한 부분만 고친 뒤 보내기를 누르면 관리자에게 전달됩니다."
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+
     if (!draft.readyToFinalize) {
       const questionLines = draft.nextQuestions.slice(0, 2).map((question) => `- ${question}`);
 
@@ -12395,6 +12484,8 @@ export class RoomlogService implements OnModuleDestroy {
       "- 법적 책임, 비용 부담, 과실을 확정하지 말고 가능성/관리자 검토 필요로 표현합니다.",
       "- 세입자가 가스 냄새, 누전, 화재, 침수, 문 잠김 실패, 천장 누수처럼 위험 상황을 직접 말했을 때만 안전 행동을 먼저 안내합니다. 세입자가 말하지 않았다면 안전 위험이 있는지 먼저 묻지 않고, 이번 이슈와 관련 없는 위험(예: 쓰레기 민원에 가스 안내)도 절대 넣지 않습니다.",
       "- 질문은 한 번에 1-3개만 하고, 이미 답한 내용을 반복해서 묻지 않습니다.",
+      "- 같은 항목은 한 번만 묻습니다. 이미 물어본 항목(발생 시점, 방문 가능 시간 등)은 세입자가 답하지 않았더라도 다시 묻지 않고, 비워둔 채로 초안을 만듭니다.",
+      "- 계약 조건(월세·관리비·납부일·계약 기간)과 이번 달 청구·미납 현황은 입력으로 제공됩니다. 세입자가 물으면 '확인할 수 없다'고 하지 말고 그 값으로 한두 문장으로 바로 답합니다. 제공되지 않은 항목만 관리자 확인이 필요하다고 안내합니다.",
       "- assistantMessage는 짧고 자연스럽게 씁니다: 핵심 확인 1-2문장과 꼭 필요한 질문 최대 2개면 충분합니다. '제가 이해한 내용', '지금 할 일' 같은 고정 목차를 쓰지 말고, 사진 요청이나 스레드 저장 안내 같은 같은 말을 매 턴 반복하지 않습니다.",
       "- 세입자의 말이 최근 접수한 민원과 같은 주제로 이어지는 것 같으면 새 민원으로 오해하지 말고 그 건의 후속 이야기로 이해합니다. 이미 접수된 건임을 자연스럽게 짚어주고(예: '아까 접수한 쓰레기 투기 건 말씀이시죠'), 새로 알려준 내용은 관리자 확인에 참고되도록 정리합니다. 인사말을 다시 하지 않습니다.",
       "- draft.nextQuestions에는 세입자에게 바로 물을 1-3개의 구체 질문만 넣습니다.",
@@ -12404,9 +12495,9 @@ export class RoomlogService implements OnModuleDestroy {
       "- 응답은 세입자에게 보낼 assistantMessage와 접수 초안 draft를 JSON으로만 반환합니다.",
       "- draft.readyToFinalize는 증상, 위치, 방문 가능 시간 또는 후속 안내가 충분할 때만 true입니다.",
       "- 긴급도(priority)와 안전 위험 여부는 세입자에게 묻지 않습니다. 대화 내용으로 시스템이 알아서 판단하는 값이니 질문도, 확인 요청도 하지 않습니다.",
-      "- draft.filingIntent는 가장 최근 세입자 메시지에서 '민원 넣어줘', '접수해 주세요'처럼 접수를 명시적으로 요청하거나 동의했을 때만 true입니다. 문제를 설명하기만 했거나, 접수 요청이 이전 턴에만 있었다면 false입니다.",
-      "- 세입자가 접수를 요청하면 그 턴에 바로 접수하지 말고 접수 초안을 한 번 보여줍니다: 제목, 내용 요약, 위치를 짧게 정리하고 '이대로 접수할까요? 수정할 부분이 있으면 말씀해 주세요'라고 묻습니다. 사진이나 부가 정보가 없어도 초안은 만들고, readyToFinalize는 true로 둡니다. 초안에 긴급도는 적지 않습니다.",
-      "- 세입자가 초안의 특정 부분(제목, 내용, 위치, 방문 시간) 수정을 요청하면 그 부분만 반영해 초안을 갱신하고, 갱신된 초안을 다시 짧게 보여준 뒤 승인을 기다립니다.",
+      "- draft.filingIntent는 가장 최근 세입자 메시지에서 접수를 요청했거나('민원 넣어줘', '접수해 주세요'), 접수 초안·요청서를 지금 달라고 했을 때('초안 작성해줘', '요청서 띄워줘', '내가 적을게') true입니다. 문제를 설명하기만 했거나, 그 요청이 이전 턴에만 있었다면 false입니다.",
+      "- filingIntent가 true인 턴에는 화면에 접수 폼이 열리고 세입자가 직접 수정·전송합니다. 그 턴에는 추가 질문을 하지 말고, 정보가 부족해도 아는 내용으로 초안을 채운 뒤 '화면에 초안을 띄웠어요. 수정해서 보내기를 눌러주세요'라고 안내합니다. readyToFinalize는 true로 둡니다.",
+      "- 초안에 긴급도는 적지 않습니다.",
       "- 세입자가 '승인', '진행해', '접수해줘'처럼 짧게 동의한 턴에만 시스템이 자동 접수합니다. 그 턴에는 접수를 진행했다고 안내합니다.",
       "- 세입자가 접수 여부를 물으면(예: '넣었어?', '접수됐어?') 첫 문장에서 접수 완료/미완료를 명확히 답합니다. 아직이면 '아직 접수 전입니다'라고 말하고 초안을 보여주며 바로 접수할지 묻습니다."
     ].join("\n");
@@ -12433,11 +12524,70 @@ export class RoomlogService implements OnModuleDestroy {
       "같은 호실 과거 기록:",
       this.roomHistoryContextForIntake(session, fallbackDraft) || "참고할 과거 기록이 없습니다.",
       "",
+      "이 세입자의 계약·납부 정보(질문 받으면 이 값으로 바로 답하세요):",
+      this.livingContextForIntake(session) || "확인 가능한 계약·납부 정보가 없습니다.",
+      "",
       "로컬 1차 분석 초안:",
       JSON.stringify(fallbackDraft, null, 2),
       "",
       "이 대화를 바탕으로 세입자에게 보낼 다음 답변과 최신 접수 초안을 만들어주세요."
     ].join("\n");
+  }
+
+  // 세입자가 계약·납부를 물으면 "확인할 수 없다"고 미루지 않도록, 이미 서비스가 들고 있는
+  // 계약 조건과 이번 달 청구 상태를 컨텍스트로 넘긴다. 조회 실패는 상담을 막지 않는다.
+  private livingContextForIntake(session: IntakeSession) {
+    const lines: string[] = [];
+    const won = (amount?: number) =>
+      typeof amount === "number" ? `${amount.toLocaleString("ko-KR")}원` : undefined;
+
+    try {
+      const contract = this.contract.getTenantCurrentContract(session.tenantId, session.roomId);
+
+      if (contract) {
+        const contractLine = [
+          won(contract.monthlyRent) ? `월세 ${won(contract.monthlyRent)}` : undefined,
+          won(contract.maintenanceFee) ? `관리비 ${won(contract.maintenanceFee)}` : undefined,
+          contract.paymentDay ? `납부일 매월 ${contract.paymentDay}일` : undefined,
+          contract.startDate && contract.endDate
+            ? `계약 기간 ${contract.startDate.slice(0, 10)} ~ ${contract.endDate.slice(0, 10)}`
+            : undefined
+        ]
+          .filter(Boolean)
+          .join(" · ");
+
+        if (contractLine) lines.push(`- 계약: ${contractLine}`);
+      }
+    } catch {
+      // 계약 조회 실패 — 계약 정보 없이 상담을 이어간다.
+    }
+
+    try {
+      const billing = this.getTenantBillingOverview(session.tenantId);
+
+      if (billing.current) {
+        lines.push(
+          `- 이번 달 청구(${billing.current.bill.billingMonth}): 합계 ${won(
+            billing.current.bill.totalAmount
+          )}, 미납 ${won(billing.current.remainingAmount)}, 납부기한 ${billing.current.bill.dueDate.slice(
+            0,
+            10
+          )}`
+        );
+      }
+
+      if (billing.previousUnpaid.length) {
+        lines.push(
+          `- 이전 미납 ${billing.previousUnpaid.length}건: ${billing.previousUnpaid
+            .map((item) => `${item.bill.billingMonth} ${won(item.remainingAmount)}`)
+            .join(", ")}`
+        );
+      }
+    } catch {
+      // 청구 조회 실패 — 납부 정보 없이 상담을 이어간다.
+    }
+
+    return lines.join("\n");
   }
 
   // 접수 완료 직후 이어지는 대화는 새 세션으로 시작되므로, 방금 접수한 민원을 모르면
@@ -13255,14 +13405,24 @@ export class RoomlogService implements OnModuleDestroy {
       "- 세입자 말을 끊지 말고 짧고 차분한 한국어로 응답합니다.",
       "- 직접 답변은 1-2문장으로 말하고, 추가 확인은 한 번에 하나의 질문만 합니다.",
       "- 사용자가 이미 말한 위치, 시간, 사진 여부, 위험 신호는 반복해서 묻지 않습니다.",
+      "- 같은 항목은 한 번만 묻습니다. 이미 물어본 항목은 답을 못 받았어도 다시 묻지 않고 비워둔 채로 넘어갑니다.",
       "- 불안하거나 긴급한 상황에서는 먼저 안전 행동을 안내한 뒤 필요한 정보를 확인합니다.",
       "",
       "# 대화 흐름",
       "1. 증상과 위치를 자연스럽게 확인합니다.",
-      "2. 발생 시점과 지금도 반복되는지를 확인합니다.",
+      "2. 발생 시점과 지금도 반복되는지를 한 번 확인합니다.",
       "3. 사진이 없고 하자 판단에 필요하면 근접 사진 1장과 공간 전체 사진 1장을 요청합니다.",
-      "4. 관리자나 업체 방문 가능 시간대를 확인합니다.",
+      "4. 관리자나 업체 방문 가능 시간대를 한 번 확인합니다.",
       "5. 충분한 정보가 모이면 접수 초안 제목, 요약, 위치, 추가 필요 정보를 짧게 정리합니다.",
+      "",
+      "# 접수 초안 전달",
+      "- 세입자가 '접수해줘', '초안 작성해줘', '요청서 띄워줘', '내가 적을게'처럼 말하면 그 즉시 화면에 접수 폼이 열립니다.",
+      "- 그 턴에는 추가 질문을 하지 말고, 아는 내용으로 초안을 정리했다고 말한 뒤 '화면에서 수정하고 보내기를 누르시면 됩니다'라고 안내하고 마무리합니다.",
+      "- 발생 시점이나 방문 시간을 못 받았어도 화면에서 직접 채울 수 있으니 다시 캐묻지 않습니다.",
+      "",
+      "# 계약·납부 질문",
+      "- 아래 '세입자 계약·납부 정보'에 값이 있으면 세입자가 물을 때 그 값으로 바로 한두 문장으로 답합니다.",
+      "- 값이 없는 항목만 관리사무소·관리자 확인이 필요하다고 안내합니다. 있는 값을 두고 '확인할 수 없다'고 하지 않습니다.",
       "",
       "# 안전과 책임",
       "- 세입자가 가스 냄새, 누전, 침수, 문 잠김 실패처럼 위험 상황을 직접 말했을 때만 안전한 행동을 먼저 안내합니다.",
@@ -13280,9 +13440,12 @@ export class RoomlogService implements OnModuleDestroy {
       "",
       "# 완료 기준",
       "- 증상, 위치, 사진 필요 여부, 방문 가능 시간이 확인되면 접수 초안을 정리합니다.",
-      "- 정보가 부족하면 누락된 항목 중 가장 중요한 하나만 질문합니다.",
+      "- 정보가 부족하면 아직 물어보지 않은 항목 중 가장 중요한 하나만 질문합니다. 이미 물어본 항목은 비워둔 채로 초안을 정리합니다.",
       "- 접수 초안이 준비되면 세입자가 화면에서 수정 후 확정할 수 있다고 안내합니다.",
       input.instructions ? `추가 운영 지침: ${input.instructions}` : "",
+      "",
+      "# 세입자 계약·납부 정보",
+      this.livingContextForIntake(session) || "확인 가능한 계약·납부 정보가 없습니다.",
       "",
       "# 수집 정보 상태",
       intakeSlotStatus || "아직 수집된 정보가 없습니다.",

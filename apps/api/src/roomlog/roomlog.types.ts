@@ -1586,6 +1586,16 @@ export type IntakeSlotKey =
   | "photo"
   | "visitTime";
 
+// 폴백 초안이 만드는 후속 질문의 주제 — 이미 물어본 주제를 다시 묻지 않기 위한 태그.
+export type IntakeQuestionTopic =
+  | "location"
+  | "spread"
+  | "occurrence"
+  | "photo"
+  | "visitTime"
+  | "duplicate"
+  | "generic";
+
 export type IntakeSlotStatus = "COLLECTED" | "NEEDS_INFO" | "OPTIONAL";
 
 export type IntakeSlot = {

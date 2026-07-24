@@ -2176,7 +2176,10 @@ describe("RoomlogService", () => {
       assert.match(result.instructions, /사진: 확인 필요/);
       assert.match(result.instructions, /방문 가능 시간: 확인 필요/);
       assert.match(result.instructions, /근접 사진|공간 전체 사진/);
-      assert.match(result.instructions, /누락된 항목 중 가장 중요한 하나만 질문/);
+      assert.match(result.instructions, /아직 물어보지 않은 항목 중 가장 중요한 하나만 질문/);
+      // 같은 질문 반복 금지와 초안 핸드오프 지침이 음성 프롬프트에도 실려야 한다.
+      assert.match(result.instructions, /같은 항목은 한 번만 묻습니다/);
+      assert.match(result.instructions, /# 접수 초안 전달/);
     } finally {
       if (originalApiKey) {
         process.env.OPENAI_API_KEY = originalApiKey;
@@ -3918,6 +3921,105 @@ describe("RoomlogService", () => {
 
     assert.equal(followUpReply.autoFinalized, undefined);
     assert.equal(followUpReply.session.draft.filingIntent, false);
+  });
+
+  it("hands the draft to the request form when the tenant asks for a draft instead of filing", async () => {
+    const originalApiKey = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    const service = new RoomlogService();
+    const { session } = service.createIntakeSession("tenant-demo", { roomId: "room-301" });
+
+    try {
+      const describeReply = await service.sendIntakeMessage("tenant-demo", session.id, {
+        messageText: "지금 화장실이 단수돼서 물이 아예 안 나와요.",
+        inputMode: "CHAT"
+      });
+
+      assert.equal(describeReply.session.draft.filingIntent, false);
+
+      // "접수해줘"가 아니라 "초안 작성해줘"여도 화면에 폼을 넘겨야 한다.
+      const draftReply = await service.sendIntakeMessage("tenant-demo", session.id, {
+        messageText: "이거 초안 좀 작성해서 적어줄래?",
+        inputMode: "CHAT"
+      });
+
+      assert.equal(draftReply.session.draft.filingIntent, true);
+      assert.match(draftReply.assistantMessage.messageText, /화면|보내기/);
+      assert.doesNotMatch(draftReply.assistantMessage.messageText, /언제부터|방문 가능 시간대/);
+
+      // 질문을 건너뛰고 폼을 달라고 해도 마찬가지다.
+      const hurryReply = await service.sendIntakeMessage("tenant-demo", session.id, {
+        messageText: "그건 내가 적을게. 빨리 띄워줘.",
+        inputMode: "CHAT"
+      });
+
+      assert.equal(hurryReply.session.draft.filingIntent, true);
+    } finally {
+      if (originalApiKey) {
+        process.env.OPENAI_API_KEY = originalApiKey;
+      } else {
+        delete process.env.OPENAI_API_KEY;
+      }
+    }
+  });
+
+  it("asks each intake question only once even when the tenant skips the answer", async () => {
+    const originalApiKey = process.env.OPENAI_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    const service = new RoomlogService();
+    const { session } = service.createIntakeSession("tenant-demo", { roomId: "room-301" });
+
+    try {
+      const first = await service.sendIntakeMessage("tenant-demo", session.id, {
+        messageText: "화장실이 단수됐어요.",
+        inputMode: "CHAT"
+      });
+
+      const askedVisitTime = first.session.draft.nextQuestions.some((question) =>
+        /방문 가능 시간대/.test(question)
+      );
+      assert.equal(askedVisitTime, true);
+
+      // 방문 시간을 알려주지 않고 다른 이야기를 해도 같은 질문이 되살아나면 안 된다.
+      const second = await service.sendIntakeMessage("tenant-demo", session.id, {
+        messageText: "그건 나중에 정할게요.",
+        inputMode: "CHAT"
+      });
+
+      assert.equal(
+        second.session.draft.nextQuestions.some((question) => /방문 가능 시간대/.test(question)),
+        false
+      );
+      assert.equal(
+        second.session.draft.nextQuestions.some((question) => /언제부터/.test(question)),
+        false
+      );
+    } finally {
+      if (originalApiKey) {
+        process.env.OPENAI_API_KEY = originalApiKey;
+      } else {
+        delete process.env.OPENAI_API_KEY;
+      }
+    }
+  });
+
+  it("answers contract and billing questions from the tenant living context", async () => {
+    const service = new RoomlogService();
+    const { session } = service.createIntakeSession("tenant-demo", { roomId: "room-301" });
+    const context = (
+      service as unknown as {
+        livingContextForIntake: (input: { tenantId: string; roomId: string }) => string;
+      }
+    ).livingContextForIntake.call(service, {
+      tenantId: "tenant-demo",
+      roomId: session.roomId
+    });
+
+    // 계약·청구 중 하나라도 있으면 프롬프트에 실제 값이 실려야 한다("확인 불가" 응답 방지).
+    assert.equal(typeof context, "string");
+    if (context.trim()) {
+      assert.match(context, /계약:|이번 달 청구|이전 미납/);
+    }
   });
 
   it("detects duplicate intake candidates and can attach a consultation to an existing ticket", async () => {
