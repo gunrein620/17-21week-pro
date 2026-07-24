@@ -19,10 +19,13 @@ describe("tenant announcement route boundary", () => {
   it("preserves announcement actions in a dynamic detail route", () => {
     assert.equal(existsSync(join(root, "[id]/page.tsx")), true);
     const detail = read("[id]/page.tsx");
-    assert.match(detail, /confirmAnnouncement/);
-    assert.match(detail, /markAnnouncementRead/);
+    assert.match(detail, /AnnouncementStateButton/);
     assert.match(detail, /createTenantThread/);
     assert.match(detail, /params/);
+    const stateButton = read("[id]/AnnouncementStateButton.tsx");
+    assert.match(stateButton, /^"use client";/);
+    assert.match(stateButton, /UNREAD_ANNOUNCEMENT_CHANGED/);
+    assert.match(stateButton, /\/api\/tenant\/messaging\/announcements\//);
     const css = read("[id]/AnnouncementDetailPage.module.css");
     assert.match(css, /@media \(min-width: 768px\)/);
     assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/i);

@@ -58,6 +58,23 @@ async function syncAppBadge(count) {
   }
 }
 
+async function currentUnreadCount(fallback) {
+  try {
+    const response = await fetch(
+      "/api/tenant/messaging/unread-announcement-count",
+      { cache: "no-store", credentials: "include" }
+    );
+    if (response.ok) {
+      const result = await response.json();
+      const count = Number(result?.count);
+      if (Number.isFinite(count) && count >= 0) return count;
+    }
+  } catch {
+    // 오프라인에서는 발송 시점 payload를 사용하고 다음 앱 활성화 때 다시 맞춘다.
+  }
+  return fallback;
+}
+
 self.addEventListener("push", (event) => {
   const payload = notificationPayload(event);
 
@@ -70,7 +87,7 @@ self.addEventListener("push", (event) => {
         tag: `announcement:${payload.announcementId}`,
         data: { url: payload.url || ANNOUNCEMENT_LIST_URL }
       }),
-      syncAppBadge(Number(payload.unreadCount))
+      currentUnreadCount(Number(payload.unreadCount)).then(syncAppBadge)
     ])
   );
 });

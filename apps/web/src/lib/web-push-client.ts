@@ -84,15 +84,25 @@ export async function unsubscribeFromWebPush(): Promise<boolean> {
   const subscription = await currentPushSubscription();
   if (!subscription) return false;
 
-  requireOk(
-    await fetch("/api/tenant/push/subscriptions", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ endpoint: subscription.endpoint })
-    }),
-    "앱 푸시 구독을 해제하지 못했습니다."
-  );
-  return subscription.unsubscribe();
+  let serverFailure: unknown;
+  let locallyUnsubscribed = false;
+  try {
+    requireOk(
+      await fetch("/api/tenant/push/subscriptions", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint: subscription.endpoint })
+      }),
+      "앱 푸시 구독을 해제하지 못했습니다."
+    );
+  } catch (error) {
+    serverFailure = error;
+  } finally {
+    locallyUnsubscribed = await subscription.unsubscribe();
+  }
+
+  if (serverFailure) throw serverFailure;
+  return locallyUnsubscribed;
 }
 
 export async function setApplicationBadge(count: number): Promise<void> {

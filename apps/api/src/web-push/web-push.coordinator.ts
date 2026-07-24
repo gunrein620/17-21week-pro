@@ -56,7 +56,7 @@ export class WebPushCoordinator {
     userId: string,
     input: WebPushSubscriptionDeleteInput
   ): Promise<{ unsubscribed: boolean }> {
-    if (!input.endpoint?.trim()) {
+    if (!input || typeof input.endpoint !== "string" || !input.endpoint.trim()) {
       throw new BadRequestException("해제할 푸시 구독 정보가 필요합니다.");
     }
     return {

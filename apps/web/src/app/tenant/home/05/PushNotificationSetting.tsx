@@ -1,5 +1,6 @@
 "use client";
 
+import type { WebPushPublicConfig } from "@roomlog/types";
 import { Button } from "@roomlog/ui";
 import { useEffect, useState } from "react";
 import {
@@ -23,8 +24,31 @@ export function PushNotificationSetting() {
   const [status, setStatus] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [config, setConfig] = useState<WebPushPublicConfig | null>(null);
+  const [configLoading, setConfigLoading] = useState(true);
+
+  async function loadConfig() {
+    setConfigLoading(true);
+    try {
+      const loaded = await fetchWebPushConfig();
+      setConfig(loaded);
+      setError("");
+      return loaded;
+    } catch (caught) {
+      setConfig(null);
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "앱 푸시 설정을 불러오지 못했습니다."
+      );
+      return null;
+    } finally {
+      setConfigLoading(false);
+    }
+  }
 
   useEffect(() => {
+    void loadConfig();
     const supported = supportsWebPush();
     if (!supported) {
       setStatus({ supported: false, permission: "default", subscribed: false });
@@ -43,10 +67,13 @@ export function PushNotificationSetting() {
 
   async function enable() {
     if (busy) return;
+    if (!config) {
+      await loadConfig();
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const config = await fetchWebPushConfig();
       if (!config.enabled || !config.publicKey) {
         throw new Error("현재 앱 푸시가 준비되지 않았습니다.");
       }
@@ -86,8 +113,18 @@ export function PushNotificationSetting() {
         {error || state.label}
       </p>
       {state.action === "enable" ? (
-        <Button type="button" onClick={() => void enable()} disabled={busy}>
-          {busy ? "설정 중..." : "알림 받기"}
+        <Button
+          type="button"
+          onClick={() => void enable()}
+          disabled={busy || configLoading}
+        >
+          {busy
+            ? "설정 중..."
+            : configLoading
+              ? "준비 중..."
+              : config
+                ? "알림 받기"
+                : "다시 시도"}
         </Button>
       ) : null}
     </div>

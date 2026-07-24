@@ -41,7 +41,8 @@ export class NodeWebPushSender implements WebPushSender {
     await webpush.sendNotification(subscription, JSON.stringify(payload), {
       TTL: payload.category === "urgent" ? 86_400 : 21_600,
       urgency: payload.category === "urgent" ? "high" : "normal",
-      topic: payload.announcementId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32)
+      topic: payload.announcementId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32),
+      timeout: 30_000
     });
   }
 }

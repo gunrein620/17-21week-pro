@@ -21,28 +21,51 @@ export class PrismaWebPushRepository implements WebPushRepository {
   }
 
   async upsertSubscription(userId: string, input: WebPushSubscriptionInput): Promise<void> {
-    await this.prisma.webPushSubscription.upsert({
-      where: { endpoint: input.endpoint },
-      create: {
-        id: randomUUID(),
-        userId,
-        endpoint: input.endpoint,
-        p256dh: input.keys.p256dh,
-        auth: input.keys.auth,
-        expirationTime: input.expirationTime === null ? null : BigInt(input.expirationTime),
-        userAgent: input.userAgent?.slice(0, 512),
-        enabled: true,
-        lastSeenAt: new Date()
-      },
-      update: {
-        userId,
-        p256dh: input.keys.p256dh,
-        auth: input.keys.auth,
-        expirationTime: input.expirationTime === null ? null : BigInt(input.expirationTime),
-        userAgent: input.userAgent?.slice(0, 512),
-        enabled: true,
-        lastSeenAt: new Date()
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT 1 AS "locked"
+        FROM (SELECT pg_advisory_xact_lock(hashtext(${input.endpoint}))) AS acquired
+      `;
+      const existing = await tx.webPushSubscription.findUnique({
+        where: { endpoint: input.endpoint },
+        select: { id: true, userId: true }
+      });
+      if (existing && existing.userId !== userId) {
+        await tx.webPushDelivery.updateMany({
+          where: { subscriptionId: existing.id, state: "PENDING" },
+          data: {
+            state: "FAILED",
+            lastError: "Web Push subscription ownership changed.",
+            lockedAt: null,
+            lockToken: null,
+            leaseExpiresAt: null
+          }
+        });
       }
+
+      await tx.webPushSubscription.upsert({
+        where: { endpoint: input.endpoint },
+        create: {
+          id: randomUUID(),
+          userId,
+          endpoint: input.endpoint,
+          p256dh: input.keys.p256dh,
+          auth: input.keys.auth,
+          expirationTime: input.expirationTime === null ? null : BigInt(input.expirationTime),
+          userAgent: input.userAgent?.slice(0, 512),
+          enabled: true,
+          lastSeenAt: new Date()
+        },
+        update: {
+          userId,
+          p256dh: input.keys.p256dh,
+          auth: input.keys.auth,
+          expirationTime: input.expirationTime === null ? null : BigInt(input.expirationTime),
+          userAgent: input.userAgent?.slice(0, 512),
+          enabled: true,
+          lastSeenAt: new Date()
+        }
+      });
     });
   }
 
@@ -91,12 +114,15 @@ export class PrismaWebPushRepository implements WebPushRepository {
   ): Promise<ClaimedWebPushDelivery[]> {
     return this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id"
-        FROM "WebPushDelivery"
-        WHERE "state" = 'PENDING'::"WebPushDeliveryState"
-          AND "availableAt" <= ${now}
-          AND ("leaseExpiresAt" IS NULL OR "leaseExpiresAt" <= ${now})
-        ORDER BY "availableAt" ASC, "createdAt" ASC
+        SELECT delivery."id"
+        FROM "WebPushDelivery" AS delivery
+        INNER JOIN "WebPushSubscription" AS subscription
+          ON subscription."id" = delivery."subscriptionId"
+        WHERE delivery."state" = 'PENDING'::"WebPushDeliveryState"
+          AND subscription."enabled" = TRUE
+          AND delivery."availableAt" <= ${now}
+          AND (delivery."leaseExpiresAt" IS NULL OR delivery."leaseExpiresAt" <= ${now})
+        ORDER BY delivery."availableAt" ASC, delivery."createdAt" ASC
         LIMIT ${limit}
         FOR UPDATE SKIP LOCKED
       `;
@@ -189,13 +215,9 @@ export class PrismaWebPushRepository implements WebPushRepository {
     lockToken: string,
     error: string
   ): Promise<void> {
-    await this.prisma.$transaction([
-      this.prisma.webPushSubscription.updateMany({
-        where: { id: subscriptionId },
-        data: { enabled: false }
-      }),
-      this.prisma.webPushDelivery.updateMany({
-        where: { id: deliveryId, lockToken, state: "PENDING" },
+    await this.prisma.$transaction(async (tx) => {
+      const current = await tx.webPushDelivery.updateMany({
+        where: { id: deliveryId, subscriptionId, lockToken, state: "PENDING" },
         data: {
           state: "FAILED",
           lastError: error,
@@ -203,8 +225,24 @@ export class PrismaWebPushRepository implements WebPushRepository {
           lockToken: null,
           leaseExpiresAt: null
         }
-      })
-    ]);
+      });
+      if (current.count === 0) return;
+
+      await tx.webPushSubscription.updateMany({
+        where: { id: subscriptionId },
+        data: { enabled: false }
+      });
+      await tx.webPushDelivery.updateMany({
+        where: { subscriptionId, state: "PENDING" },
+        data: {
+          state: "FAILED",
+          lastError: error,
+          lockedAt: null,
+          lockToken: null,
+          leaseExpiresAt: null
+        }
+      });
+    });
   }
 
   async close(): Promise<void> {

@@ -21,6 +21,11 @@ test("shows announcement pushes, updates the badge, and deep-links on click", ()
   assert.match(serviceWorkerSource, /addEventListener\("notificationclick"/);
   assert.match(serviceWorkerSource, /clients\.openWindow/);
   assert.match(serviceWorkerSource, /\/tenant\/messaging\/02/);
+  assert.match(
+    serviceWorkerSource,
+    /\/api\/tenant\/messaging\/unread-announcement-count/
+  );
+  assert.match(serviceWorkerSource, /credentials:\s*"include"/);
 });
 
 test("uses a stable installed-app manifest identity", () => {

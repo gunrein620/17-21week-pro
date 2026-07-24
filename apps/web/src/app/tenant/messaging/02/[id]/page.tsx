@@ -3,16 +3,13 @@ import { redirect } from "next/navigation";
 import type { Announcement, AnnouncementCategory, AnnouncementScope } from "@roomlog/types";
 import { Badge, Button, Card } from "@roomlog/ui";
 import {
-  confirmAnnouncement,
   createTenantThread,
-  DEMO_ANNOUNCEMENT_ID,
   getAnnouncement,
-  markAnnouncementRead,
 } from "@/lib/messaging-api";
 import { MESSAGING_ROUTES } from "@/lib/messaging-nav";
 import { ApiError } from "@/lib/server-api";
-import { tenantAnnouncementDetailHref } from "../announcement-list-model";
 import styles from "./AnnouncementDetailPage.module.css";
+import { AnnouncementStateButton } from "./AnnouncementStateButton";
 
 export const dynamic = "force-dynamic";
 
@@ -38,30 +35,6 @@ function formatTime(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(iso));
-}
-
-async function updateAnnouncementState(formData: FormData) {
-  "use server";
-
-  const announcementId = String(formData.get("announcementId") ?? "");
-  const intent = String(formData.get("intent") ?? "");
-
-  if (announcementId) {
-    try {
-      if (intent === "confirm") {
-        await confirmAnnouncement(announcementId);
-      } else {
-        await markAnnouncementRead(announcementId);
-      }
-    } catch (error) {
-      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-        redirect("/tenant/login");
-      }
-      throw error;
-    }
-  }
-
-  redirect(tenantAnnouncementDetailHref(announcementId || DEMO_ANNOUNCEMENT_ID));
 }
 
 async function createAnnouncementInquiryAction(formData: FormData) {
@@ -209,13 +182,15 @@ export default async function Page({ params }: { params: Params }) {
             gap: 8,
           }}
         >
-          <form action={updateAnnouncementState}>
-            <input type="hidden" name="announcementId" value={announcement.id} />
-            <input type="hidden" name="intent" value={isUrgent ? "confirm" : "read"} />
-            <Button type="submit" fullWidth>
-              {isUrgent ? "확인" : "읽음"}
-            </Button>
-          </form>
+          <AnnouncementStateButton
+            announcementId={announcement.id}
+            confirmRequired={announcement.confirmRequired}
+            initialComplete={
+              announcement.confirmRequired
+                ? announcement.state === "confirmed"
+                : announcement.state !== "unread"
+            }
+          />
           <form action={createAnnouncementInquiryAction}>
             <input type="hidden" name="announcementId" value={announcement.id} />
             <input type="hidden" name="announcementTitle" value={announcement.title} />
