@@ -1,120 +1,172 @@
-# 서버 실행 명령어
-docker compose up -d 서버실행
-docker compose down 서버끄기
-docker compose up -d --build 코드반영후 서버재실행
-docker compose down --volumes 데이터 삭제후 서버재실행
-docker compose up -d --build api 코드반영후 api서버재실행
+# 집우집주
 
-# Roomlog
+집을 찾는 순간부터 계약, 거주, 수리까지 이어지는 과정을 하나로 연결하는 AI 부동산 관리 플랫폼입니다.
 
-Roomlog MVP는 하자 처리 E2E 흐름을 검증하는 모노레포입니다. 세입자, 관리자, 협력업체가 하나의 NestJS API와 공용 도메인 모델을 공유하고, 각 역할별 Next.js 앱에서 같은 티켓을 다르게 처리합니다.
+임차인, 관리인, 수리업체가 서로 다른 채널에서 처리하던 업무를 하나의 기록으로 연결하고, AI 에이전트와 3D 공간 기술을 활용해 반복적인 관리 업무와 비대면 매물 확인을 돕습니다.
 
-## MVP Scope
+## 서비스 소개
 
-- 세입자: 하자 신고 접수, AI 텍스트 분석 결과 확인, 처리 상태와 메시지 타임라인 조회
-- 관리자: 티켓 큐 확인, AI 분석 검토, 추가정보 요청, 협력업체 배정, 완료 승인
-- 협력업체: 배정된 수리 확인, 견적 제출, 방문 일정 입력, 완료 보고
-- API: 데모 인증, 신고-티켓 분리, 상태 변경 이력, 로컬 JSON/PostgreSQL 영속화, OpenAI 상담 생성과 로컬 fallback
+부동산 관리에는 매물 확인, 계약, 공지, 비용 관리, 하자 접수, 업체 배정처럼 여러 참여자가 함께 처리해야 하는 일이 많습니다. 하지만 정보가 전화와 메신저에 흩어지면 진행 상태를 확인하기 어렵고 같은 내용을 반복해서 전달하게 됩니다.
 
-현재 MVP는 로컬 JSON 저장소로 바로 실행할 수 있고, `DATABASE_URL`이 있으면 PostgreSQL projector로 주요 운영 데이터를 영속화합니다. `OPENAI_API_KEY`가 있으면 AI 접수 상담은 OpenAI Responses/Realtime 경로를 사용하고, 없으면 로컬 안전 fallback으로 동작합니다. S3 연동은 아직 선택 설정이며 기본 파일 업로드는 로컬 저장소를 사용합니다.
+집우집주는 부동산과 관련된 공간 정보와 업무 기록을 한곳에 모읍니다. AI 에이전트가 필요한 정보를 정리하고 다음 작업을 연결하며, 중요한 발송·결제·업체 배정은 사용자의 확인을 거쳐 처리합니다.
 
-## Project Structure
+## 핵심 기능
+
+### AI 부동산 관리 에이전트
+
+음성과 텍스트로 티켓, 청구, 메시지, 업체 정보를 조회할 수 있습니다. 답변 초안 생성과 반복 업무를 지원하며, 비용이나 권한이 필요한 작업은 명시적인 확인 후 실행합니다.
+
+### 하자 신고와 수리 관리
+
+임차인이 사진과 설명으로 하자를 신고하면 AI가 내용을 분석하고 필요한 추가 정보를 안내합니다. 관리인은 접수된 티켓을 검토해 수리업체를 배정하고, 견적·일정·완료 보고까지 하나의 흐름에서 관리할 수 있습니다.
+
+### AI 기반 3D 도면
+
+업로드한 도면 이미지에서 벽과 공간 구조를 추출해 편집 가능한 도면으로 변환합니다. 2D 편집 결과를 3D 공간으로 확인하고 매물 정보와 연결할 수 있습니다.
+
+### 가구 배치 시뮬레이션
+
+3D 공간에 가구를 직접 배치해 크기와 동선을 미리 확인할 수 있습니다. 매물 등록자가 구성한 기본 배치를 공유하고, 사용자는 자신의 가구 배치를 별도로 저장할 수 있습니다.
+
+### 원격 3D 투어
+
+현장을 직접 방문하지 않아도 매물의 공간감을 확인할 수 있는 3D 투어를 제공합니다. 실측 도면과 3D 캡처 자산을 정합해 공간 구조, 가구, 이동 경로를 함께 보여줍니다.
+
+### 통합 부동산 관리
+
+계약, 청구와 납부, 공지와 메시지, 입주·퇴거, 수리업체 관리까지 임대 운영에 필요한 기능을 역할별 화면으로 제공합니다.
+
+## 서비스 이용 흐름
+
+```text
+매물 등록 및 3D 공간 생성
+        ↓
+원격 투어와 가구 배치 확인
+        ↓
+계약 · 입주 · 청구 · 공지 관리
+        ↓
+하자 신고와 AI 분석
+        ↓
+관리인 검토 및 수리업체 배정
+        ↓
+견적 · 일정 · 수리 완료 · 비용 정산
+```
+
+- 임차인: 매물 탐색, 계약과 납부 확인, 하자 신고, 진행 상태 조회
+- 관리인: 매물과 계약 관리, 청구와 공지, 티켓 검토, 업체 배정과 완료 승인
+- 수리업체: 배정 작업 확인, 견적 제출, 방문 일정 등록, 완료 보고
+
+## 기술 스택
+
+| 영역 | 기술 |
+| --- | --- |
+| Frontend | Next.js 16, React 19, TypeScript |
+| Backend | NestJS 11, Prisma |
+| Database | PostgreSQL 18 |
+| AI | OpenAI API, NVIDIA AI 모델 |
+| 3D | Three.js, React Three Fiber, Gaussian Splatting |
+| Realtime | Socket.IO, Web Push |
+| Storage | Local Storage, AWS S3, CloudFront |
+| Infrastructure | Docker Compose, AWS EC2, RDS, Route 53, ACM |
+
+## 시스템 구성
+
+```text
+Next.js Web
+├─ 임차인 화면
+├─ 관리인 화면
+├─ 수리업체 화면
+└─ 3D 도면 · 가구 배치 · 원격 투어
+          │
+          ▼
+NestJS API
+├─ 부동산 관리 도메인
+├─ AI Agent Tools
+├─ 매물 · 3D 자산 · 가구 카탈로그
+└─ 실시간 메시지 · 알림
+          │
+          ├─ PostgreSQL
+          ├─ OpenAI / NVIDIA AI
+          └─ S3 / CloudFront
+```
+
+웹과 API는 `packages/types`의 공용 타입을 사용하며, `packages/ui`에서 역할별 화면의 디자인 시스템을 공유합니다.
+
+## 로컬 실행
+
+### 요구 사항
+
+- Docker와 Docker Compose
+- Node.js 24 이상
+- Corepack
+- pnpm 11.7.0
+
+### 실행
+
+```bash
+corepack pnpm install
+cp .env.example .env
+pnpm docker:up
+```
+
+기본 접속 주소:
+
+- Web: `http://localhost:3000`
+- API: `http://localhost:4000`
+- PostgreSQL: `localhost:5433`
+- 3D 도면 편집기: `http://localhost:3000/floor-plan-3d`
+- 원격 3D 투어: `http://localhost:3000/splat-tour`
+
+스택을 종료하려면 다음 명령을 실행합니다.
+
+```bash
+pnpm docker:down
+```
+
+AI 분석과 외부 서비스 연동에는 별도의 API 키가 필요합니다. 키가 없는 환경에서도 일부 화면과 로컬 데모 데이터는 확인할 수 있습니다.
+
+## 데모 계정
+
+비밀번호는 모두 `password123!`입니다.
+
+| 역할 | 계정 |
+| --- | --- |
+| 임차인 | `tenant@roomlog.test` |
+| 관리인 | `manager@roomlog.test` |
+| 수리업체 | `vendor@roomlog.test` |
+
+## 프로젝트 구조
 
 ```text
 roomlog/
 ├─ apps/
-│  ├─ api/       # NestJS API, port 4000
-│  └─ web/       # Next.js frontend, port 3000
-├─ docker-compose.yml
-├─ docker-compose.prod.yml
-├─ plan.md
-└─ README.md
+│  ├─ web/                # Next.js 프론트엔드
+│  ├─ api/                # NestJS API
+│  └─ capture-ios/        # 공간 캡처 iOS 앱
+├─ packages/
+│  ├─ types/              # 공용 도메인 타입
+│  └─ ui/                 # 공용 UI와 디자인 토큰
+├─ services/
+│  ├─ mitunet/            # 도면 분석 서비스
+│  └─ mesh-worker/        # 3D 메시 변환 워커
+├─ prisma/                # 데이터베이스 스키마
+├─ scripts/               # 검증과 데이터 처리 스크립트
+└─ docker-compose.yml
 ```
 
-## Local Development
+## 검증
+
+전체 프로젝트의 기본 검증:
 
 ```bash
-pnpm install
-cp .env.example .env
-pnpm dev:api
-pnpm dev:web
+bash scripts/verify.sh
 ```
 
-Open the role routes from the single frontend:
-
-- Tenant: `http://localhost:3000/tenant`
-- Manager: `http://localhost:3000/manager`
-- Vendor: `http://localhost:3000/vendor`
-- API health: `http://localhost:4000/api/health`
-
-Demo accounts use `password123!`:
-
-- `tenant@roomlog.test`
-- `manager@roomlog.test`
-- `vendor@roomlog.test`
-
-## Environment
-
-API가 실행되는 환경의 `.env`에 `OPENAI_API_KEY`가 있어야 OpenAI 상담/음성 기능이 활성화됩니다. 로컬과 `ssh rlog` 서버에서 같은 OpenAI 동작을 기대한다면 두 환경의 API용 `.env`에 같은 키를 넣어야 합니다.
-
-환경별로 달라져야 하는 값도 있습니다.
-
-- 로컬 직접 실행: `NEXT_PUBLIC_API_URL=http://localhost:4000`
-- Docker Compose 로컬 실행: `NEXT_PUBLIC_API_URL=http://localhost:4000`
-- 운영 ALB 경유 실행: `NEXT_PUBLIC_API_URL=/api`
-- Docker Compose 내부 DB: PostgreSQL 18.3, `DATABASE_URL=postgresql://roomlog:roomlog@postgres:5432/roomlog?schema=public`
-- 호스트에서 Compose DB에 직접 접속: `DATABASE_URL=postgresql://roomlog:roomlog@localhost:5433/roomlog?schema=public`
-- 로컬 테스트 DB: `ROOMLOG_TEST_DATABASE_URL=postgresql://roomlog:roomlog@localhost:5433/roomlog_test?schema=public`
-- 운영 RDS: 운영 RDS 주소와 계정의 `DATABASE_URL`
-
-`.env`를 바꾼 뒤 이미 Docker 컨테이너가 떠 있다면 API 컨테이너를 다시 만들어야 반영됩니다.
+영역별 테스트:
 
 ```bash
-docker compose up -d --build api
-```
-
-## Demo Flow
-
-1. Open `http://localhost:3000/tenant` and submit the default defect report.
-2. Open `http://localhost:3000/manager`, refresh, select the new ticket, and assign the vendor.
-3. Open `http://localhost:3000/vendor`, refresh, submit an estimate, save a schedule, and report completion.
-4. Return to `http://localhost:3000/manager` and approve completion.
-5. Refresh `http://localhost:3000/tenant` to see the completed status.
-
-## Docker Compose
-
-```bash
-docker compose up --build
-```
-
-PostgreSQL만 로컬 테스트 DB로 먼저 띄울 때:
-
-```bash
-docker compose up -d postgres
-pnpm db:test:push
-ROOMLOG_TEST_DATABASE_URL=postgresql://roomlog:roomlog@localhost:5433/roomlog_test?schema=public pnpm test:api
-```
-
-`roomlog_test` DB는 `docker/postgres/init/01-create-test-db.sh`에서 컨테이너 첫 초기화 시 자동 생성됩니다. `pnpm db:test:push`는 Docker의 `roomlog-postgres` 컨테이너에 붙어 테스트 DB의 `public` 스키마를 초기화한 뒤 Prisma schema 기준 SQL을 다시 적용합니다. PostgreSQL 18 이미지는 데이터 볼륨을 `/var/lib/postgresql`에 마운트해야 하며, 이미 기존 `roomlog-postgres-data` 볼륨이 만들어진 상태라면 초기화 스크립트가 다시 실행되지 않으므로 새 테스트 DB가 필요할 때는 볼륨을 재생성하거나 직접 DB를 생성하세요.
-
-Local container routes:
-
-- Frontend: `http://localhost:3000`
-- Tenant: `http://localhost:3000/tenant`
-- Manager: `http://localhost:3000/manager`
-- Vendor: `http://localhost:3000/vendor`
-- API health: `http://localhost:4000/api/health`
-
-Production routing is expected to be handled by AWS ALB:
-
-- `/`, `/tenant`, `/manager`, `/vendor` -> web service on port 3000
-- `/api` -> API service on port 4000
-
-## Verification
-
-```bash
-pnpm test:api
-pnpm build:api
 pnpm test:web
+pnpm test:api
 pnpm build:web
+pnpm build:api
 ```
