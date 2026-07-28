@@ -36,6 +36,24 @@
 
 계약, 청구와 납부, 공지와 메시지, 입주·퇴거, 수리업체 관리까지 임대 운영에 필요한 기능을 역할별 화면으로 제공합니다.
 
+## 기술적 도전
+
+### 복잡한 이미지 도면에서 실제 공간 구조 추출
+
+선분 기반 벽 추출은 치수선과 가구 외곽선을 벽으로 잘못 인식하거나, 끊어진 선을 임의로 연결해 존재하지 않는 벽을 생성했습니다.
+
+![이미지 도면의 벽 추출 문제](docs/assets/floor-plan-wall-extraction-challenge.png)
+
+MitUNet과 YOLO Segmentation을 결합해 벽 영역을 먼저 분리한 뒤 닫힌 공간을 계산했습니다. 평균 방 개수를 정답 3.68개에 가까운 3.71개까지 개선했습니다.
+
+![MitUNet과 YOLO Segmentation 도면 분석 결과](docs/assets/floor-plan-segmentation-result.png)
+
+### 2D 영상에서 원격 투어용 3D 공간 복원
+
+COLMAP은 낮은 포즈 매칭률로 복원에 자주 실패했고, hloc은 품질이 좋아도 부유 노이즈와 긴 처리 시간이 남았습니다. ARKit과 LiDAR의 카메라 포즈·깊이 정보를 결합해 처리 시간을 약 30분으로 줄이고 바늘형 Gaussian 비율을 62.4%에서 0.1%까지 낮췄습니다.
+
+![2D 영상에서 3D Gaussian Splatting 공간을 복원한 과정](docs/assets/gaussian-splatting-reconstruction.png)
+
 ## 서비스 이용 흐름
 
 ```text
