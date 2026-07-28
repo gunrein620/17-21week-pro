@@ -10,6 +10,35 @@
 
 집우집주는 부동산과 관련된 공간 정보와 업무 기록을 한곳에 모읍니다. AI 에이전트가 필요한 정보를 정리하고 다음 작업을 연결하며, 중요한 발송·결제·업체 배정은 사용자의 확인을 거쳐 처리합니다.
 
+### 주요 화면
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/service-floor-plan-3d.png" alt="집우집주 3D 도면" width="100%" />
+      <br />
+      <sub><b>AI 기반 3D 도면</b></sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/service-furniture-placement.png" alt="집우집주 가구 배치 시뮬레이션" width="100%" />
+      <br />
+      <sub><b>가구 배치 시뮬레이션</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/service-object-scan.png" alt="집우집주 실물 가구 스캔" width="56%" />
+      <br />
+      <sub><b>실물 가구 3D 스캔</b></sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/service-ar-placement.png" alt="집우집주 3D 공간 가구 배치" width="100%" />
+      <br />
+      <sub><b>3D 공간 배치 확인</b></sub>
+    </td>
+  </tr>
+</table>
+
 ## 핵심 기능
 
 ### AI 부동산 관리 에이전트
