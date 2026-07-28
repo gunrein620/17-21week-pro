@@ -71,24 +71,7 @@
 
 ## 시스템 구성
 
-```text
-Next.js Web
-├─ 임차인 화면
-├─ 관리인 화면
-├─ 수리업체 화면
-└─ 3D 도면 · 가구 배치 · 원격 투어
-          │
-          ▼
-NestJS API
-├─ 부동산 관리 도메인
-├─ AI Agent Tools
-├─ 매물 · 3D 자산 · 가구 카탈로그
-└─ 실시간 메시지 · 알림
-          │
-          ├─ PostgreSQL
-          ├─ OpenAI / NVIDIA AI
-          └─ S3 / CloudFront
-```
+![집우집주 시스템 아키텍처](docs/assets/system-architecture.png)
 
 웹과 API는 `packages/types`의 공용 타입을 사용하며, `packages/ui`에서 역할별 화면의 디자인 시스템을 공유합니다.
 
