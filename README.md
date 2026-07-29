@@ -37,6 +37,18 @@
       <sub><b>3D 공간 배치 확인</b></sub>
     </td>
   </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/service-manager-dashboard.png" alt="집우집주 관리자 통합 대시보드" width="100%" />
+      <br />
+      <sub><b>관리자 통합 대시보드</b></sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/service-ai-assistant.png" alt="집우집주 음성 AI 비서" width="29%" />
+      <br />
+      <sub><b>음성 AI 관리 비서</b></sub>
+    </td>
+  </tr>
 </table>
 
 ## 핵심 기능
